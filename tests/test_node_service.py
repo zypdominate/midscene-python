@@ -14,10 +14,10 @@ from pathlib import Path
 
 import requests
 
-from midscene import MidsceneConfig, node_bootstrap, runtime
+from midscene import MidsceneConfig
+from midscene._internal import node_bootstrap, runtime
+from midscene._internal.node_service import NodeServiceManager
 from midscene.agent_android import ANDROID_SERVICE_SPEC
-from midscene.node_service import NodeServiceManager
-
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 

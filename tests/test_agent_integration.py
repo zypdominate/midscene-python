@@ -30,10 +30,11 @@ import uuid
 import pytest
 import requests
 
-from midscene import MidsceneConfig, MidsceneNodeServiceError, runtime
+from midscene import MidsceneConfig, MidsceneNodeServiceError
+from midscene._internal import runtime
+from midscene._internal.node_service import NodeServiceManager
 from midscene.agent_android import ANDROID_SERVICE_SPEC as SPEC
 from midscene.agent_android import MidsceneAgent
-from midscene.node_service import NodeServiceManager
 
 # ─── 标记定义 ─────────────────────────────────────────────────────────────────
 

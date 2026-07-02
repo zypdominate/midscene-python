@@ -5,10 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base_agent import BaseAgent
+from ._internal.base_agent import BaseAgent
+from ._internal.runtime import ServiceSpec
 from .config import MidsceneConfig
 from .drivers import PuppeteerDriver, WebDriver
-from .runtime import ServiceSpec
 
 #: Web 平台的 Node 服务定义（缓存在 ~/.midscene/web/node_service/）
 WEB_SERVICE_SPEC = ServiceSpec(

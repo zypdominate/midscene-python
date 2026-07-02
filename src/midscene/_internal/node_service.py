@@ -26,9 +26,9 @@ from typing import Any
 
 import requests
 
+from ..config import MidsceneConfig
+from ..exceptions import MidsceneNodeServiceError, MidsceneRPCError
 from . import runtime
-from .config import MidsceneConfig
-from .exceptions import MidsceneNodeServiceError, MidsceneRPCError
 from .runtime import ServiceSpec
 
 

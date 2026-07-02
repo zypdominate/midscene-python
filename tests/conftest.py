@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Generator
+from collections.abc import Generator
+from typing import Any
 
 import pytest
 
-from midscene import node_bootstrap, MidsceneConfig
+from midscene import MidsceneConfig
+from midscene._internal import node_bootstrap
 
 
 @pytest.fixture(scope="session", autouse=True)

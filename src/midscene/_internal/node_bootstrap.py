@@ -22,7 +22,7 @@ from pathlib import Path
 
 import requests
 
-from .exceptions import MidsceneSetupError
+from ..exceptions import MidsceneSetupError
 
 logger = logging.getLogger("midscene.node_bootstrap")
 

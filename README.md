@@ -485,17 +485,18 @@ python tools/upload_pypi.py --require-all --yes
 src/midscene/
 ├── __init__.py            # 顶层导出（MidsceneAgent / MidsceneWebAgent / 驱动 / 异常 …）
 ├── config.py              # MidsceneConfig（环境变量 / .env 支持）
-├── exceptions.py
-├── node_bootstrap.py      # 首次运行从 nodejs.org 下载 Node/npm
-├── runtime.py             # ServiceSpec + 按平台参数化的 npm install / 缓存
-├── node_service.py        # NodeServiceManager（按 spec 名称多实例）
-├── base_agent.py          # BaseAgent（跨平台 ai_* 方法 + RPC）
+├── exceptions.py          # 公开异常体系
 ├── agent_android.py       # MidsceneAgent(BaseAgent) + 设备/系统方法
 ├── agent_web.py           # MidsceneWebAgent(BaseAgent) + goto/new_tab/set_viewport
 ├── drivers.py             # PuppeteerDriver（实现）+ Playwright/Bridge（占位）
-├── _pytest_plugin.py      # midscene_agent / midscene_web_agent fixture + pytest11 入口
-├── _pytest_support.py     # pytest 插件共享逻辑（失败截图/报告）
 ├── py.typed
+├── _internal/             # 私有实现（非公共 API，可能随版本变动）
+│   ├── node_bootstrap.py  # 首次运行从 nodejs.org 下载 Node/npm
+│   ├── runtime.py         # ServiceSpec + 按平台参数化的 npm install / 缓存
+│   ├── node_service.py    # NodeServiceManager（按 spec 名称多实例）
+│   ├── base_agent.py      # BaseAgent（跨平台 ai_* 方法 + RPC）
+│   ├── _pytest_plugin.py  # midscene_agent / midscene_web_agent fixture + pytest11 入口
+│   └── _pytest_support.py # pytest 插件共享逻辑（失败截图/报告）
 └── _node_driver/
     ├── android/service/   # package.json(@midscene/android) + service.js
     └── web/service/       # package.json(@midscene/web + puppeteer) + service.js

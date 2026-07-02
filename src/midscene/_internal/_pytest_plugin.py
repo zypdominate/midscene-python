@@ -25,8 +25,8 @@ import pytest
 from . import _pytest_support as support
 
 if TYPE_CHECKING:
-    from .agent_android import MidsceneAgent
-    from .agent_web import MidsceneWebAgent
+    from ..agent_android import MidsceneAgent
+    from ..agent_web import MidsceneWebAgent
 
 
 # ── CLI 选项 ──────────────────────────────────────────────────────────────────
@@ -102,8 +102,8 @@ def midscene_agent(
 
     AI 配置: 从 ``MIDSCENE_MODEL_*`` 环境变量 / ``.env`` 文件自动读取。
     """
-    from .agent_android import MidsceneAgent
-    from .config import MidsceneConfig
+    from ..agent_android import MidsceneAgent
+    from ..config import MidsceneConfig
 
     device_id: str | None = (
             request.config.getoption("--midscene-device", default=None)
@@ -144,9 +144,9 @@ def midscene_web_agent(
 
     AI 配置: 从 ``MIDSCENE_MODEL_*`` 环境变量 / ``.env`` 文件自动读取。
     """
-    from .agent_web import MidsceneWebAgent
-    from .config import MidsceneConfig
-    from .drivers import PuppeteerDriver
+    from ..agent_web import MidsceneWebAgent
+    from ..config import MidsceneConfig
+    from ..drivers import PuppeteerDriver
 
     url: str | None = (
             request.config.getoption("--midscene-url", default=None)

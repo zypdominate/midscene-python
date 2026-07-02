@@ -14,8 +14,8 @@ from __future__ import annotations
 import logging
 from typing import Any, ClassVar
 
-from .config import MidsceneConfig
-from .exceptions import MidsceneError
+from ..config import MidsceneConfig
+from ..exceptions import MidsceneError
 from .node_service import NodeServiceManager
 from .runtime import ServiceSpec
 

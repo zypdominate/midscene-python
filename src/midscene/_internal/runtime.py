@@ -18,8 +18,8 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..exceptions import MidsceneSetupError
 from . import node_bootstrap
-from .exceptions import MidsceneSetupError
 
 logger = logging.getLogger("midscene.runtime")
 

@@ -20,8 +20,8 @@ import pytest
 import requests
 
 from midscene import MidsceneConfig
+from midscene._internal.node_service import NodeServiceManager
 from midscene.agent_web import WEB_SERVICE_SPEC
-from midscene.node_service import NodeServiceManager
 
 web_mark = pytest.mark.web
 
