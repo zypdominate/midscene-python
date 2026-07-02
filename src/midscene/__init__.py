@@ -30,9 +30,11 @@ midscene
 
 from __future__ import annotations
 
+from ._internal.base_agent import BaseAgent
+from ._internal.node_service import NodeServiceManager
+from ._internal.runtime import ServiceSpec
 from .agent_android import ANDROID_SERVICE_SPEC, MidsceneAgent
 from .agent_web import WEB_SERVICE_SPEC, MidsceneWebAgent
-from .base_agent import BaseAgent
 from .config import MidsceneConfig
 from .drivers import BridgeDriver, PlaywrightDriver, PuppeteerDriver, WebDriver
 from .exceptions import (
@@ -42,8 +44,6 @@ from .exceptions import (
     MidsceneRPCError,
     MidsceneSetupError,
 )
-from .node_service import NodeServiceManager
-from .runtime import ServiceSpec
 
 __all__ = [
     "ANDROID_SERVICE_SPEC",
