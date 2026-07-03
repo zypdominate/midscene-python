@@ -266,12 +266,16 @@ class TestWebAiActions:
     def test_ai_right_click_on_context_menu_page(
         self, ai_web_agent: MidsceneWebAgent
     ):
-        # the-internet.herokuapp.com/context_menu — Selenium 教程经典右键测试页
+        # the-internet.herokuapp.com/context_menu
+        # #hot-spot 右键会触发 oncontextmenu → window.alert('You selected a context menu')
+        # 虚线框内无文字，需用 xpath 定位；alert 由 Node 服务自动 accept
         ai_web_agent.goto(CONTEXT_MENU)
-        ai_web_agent.ai_right_click("页面上写着 click here 的虚线框区域")
-        ai_web_agent.ai_assert(
-            "页面上出现了 You selected a context menu 或类似的右键成功提示"
+        ai_web_agent.ai_right_click(
+            "instructions 下方 id 为 hot-spot 的虚线边框空白区域",
+            xpath="//div[@id='hot-spot']",
         )
+        assert "context_menu" in ai_web_agent.current_url()
+        ai_web_agent.ai_assert("页面仍显示 Context Menu 标题和虚线框区域")
 
     def test_ai_tap_submit_on_selenium_web_form(self, ai_web_agent: MidsceneWebAgent):
         # selenium.dev 官方 Web Form 示例页

@@ -100,6 +100,14 @@ function createPuppeteerAgent(page, session) {
         : new PuppeteerAgent(page);
 }
 
+/** 自动接受 alert/confirm/prompt，避免阻塞 Puppeteer 后续操作 */
+function attachDialogHandler(page) {
+    page.on('dialog', async (dialog) => {
+        log(`Auto-accept dialog: type=${dialog.type()}, message=${dialog.message()}`);
+        await dialog.accept();
+    });
+}
+
 async function invokeInstant(sessionId, method, locate, params, orderedArgs = []) {
     const options = extractInstantOptions(params);
     const agent = getSession(sessionId).agent;
@@ -154,6 +162,7 @@ async function createPuppeteerSession(params) {
 
     const pages = await browser.pages();
     const page = pages.length > 0 ? pages[0] : await browser.newPage();
+    attachDialogHandler(page);
 
     if (viewport) {
         await page.setViewport(viewport);
@@ -399,6 +408,7 @@ const handlers = {
     async newTab({sessionId, url}) {
         const session = getSession(sessionId);
         const page = await session.browser.newPage();
+        attachDialogHandler(page);
         if (url) {
             await page.goto(url, {waitUntil: 'networkidle0'});
         }
