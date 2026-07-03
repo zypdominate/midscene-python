@@ -5,21 +5,37 @@ midscene-web 测试
     首次运行需联网：下载 Node/npm，并 npm install @midscene/web + puppeteer
     （puppeteer 会下载约 150MB Chromium）。
 
-  Level 2 - 完整网页 AI 操作（需要 AI Key + 已安装 Chromium）
-    使用 pytest.mark.web 标记，CI 中按需运行。
+  Level 2 - 浏览器控制（真实 Chromium，无需 AI Key）
+    导航、多标签、驱动参数等确定性操作，用占位 config + 真实浏览器即可断言。
+    仍需已安装 Chromium，故标记 pytest.mark.web。
+
+  Level 3 - 完整网页 AI 操作（需要 AI Key + 已安装 Chromium）
+    ai_right_click、instant action options 等，使用真实模型执行，pytest.mark.web。
+
+约定：全部为实战测试，不使用 mock；Level 2/3 均驱动真实浏览器，访问业界常用的
+公开测试站点（需联网）。
+
+经典测试站点（本文件所用）：
+  - example.com              IANA 保留示例域，最基础的导航/标题断言
+  - iana.org/domains/example   与 example.com 配套的说明页，用于历史前进后退
+  - httpbin.org/html           HTTP 调试服务，用于多标签页场景
+  - the-internet.herokuapp.com Selenium 官方教程配套站（右键菜单 /context_menu）
+  - selenium.dev/.../web-form  Selenium 官方表单页，用于点击 / xpath 实战
 
 运行：
-  pytest packages/midscene-web/tests/test_web_service.py -v -s -k "not web"
+  pytest tests/test_web_service.py -v -s -k "not web"     # 仅 Level 1
+  pytest tests/test_web_service.py -v -s -m web           # Level 2 + 3（需 Chromium/AI）
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Generator
 
 import pytest
 import requests
 
-from midscene import MidsceneConfig
+from midscene import MidsceneConfig, MidsceneWebAgent, PuppeteerDriver
 from midscene._internal.node_service import NodeServiceManager
 from midscene.agent_web import WEB_SERVICE_SPEC
 
@@ -32,6 +48,14 @@ def _get_service(config: MidsceneConfig) -> NodeServiceManager:
 
 def _reset_service() -> None:
     NodeServiceManager.reset(WEB_SERVICE_SPEC.name)
+
+
+# 业界常用的公开 Web 自动化测试站点
+EXAMPLE_COM = "https://example.com"
+IANA_EXAMPLE = "https://www.iana.org/domains/example"
+HTTPBIN_HTML = "https://httpbin.org/html"
+CONTEXT_MENU = "https://the-internet.herokuapp.com/context_menu"
+SELENIUM_WEB_FORM = "https://www.selenium.dev/selenium/web/web-form.html"
 
 
 class TestWebNodeServiceStartup:
@@ -86,10 +110,178 @@ class TestWebAgentOnBrowser:
     """完整网页 AI 操作（需要 AI Key + 已安装 Chromium）。"""
 
     def test_goto_and_assert(self):
-        from midscene import MidsceneWebAgent
-
         agent = MidsceneWebAgent("https://example.com")
         try:
             agent.ai_assert("页面包含 Example Domain 字样")
         finally:
             agent.destroy()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# fixtures
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def browser_agent(
+    fixture_dummy_config: MidsceneConfig,
+) -> Generator[MidsceneWebAgent, None, None]:
+    """浏览器控制类操作（导航/标签/视口）不触发 AI，用占位 config + 真实 Chromium 即可。"""
+    agent = MidsceneWebAgent(config=fixture_dummy_config)
+    try:
+        yield agent
+    finally:
+        agent.destroy()
+
+
+@pytest.fixture
+def ai_web_agent() -> Generator[MidsceneWebAgent, None, None]:
+    """需要真实模型的 AI 操作用；缺少 MIDSCENE_MODEL_* 时自动跳过。"""
+    try:
+        config = MidsceneConfig.from_env()
+    except Exception as exc:  # noqa: BLE001 - 环境缺失即跳过
+        pytest.skip(f"该用例需要 MIDSCENE_MODEL_* 环境变量: {exc}")
+    agent = MidsceneWebAgent(config=config)
+    try:
+        yield agent
+    finally:
+        agent.destroy()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Level 2 - 浏览器控制（真实浏览器，确定性断言，无需 AI Key）
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@web_mark
+class TestWebNavigation:
+    """goto / back / forward / reload / current_url / current_title 实战。"""
+
+    def test_goto_updates_url_and_title(self, browser_agent: MidsceneWebAgent):
+        browser_agent.goto(EXAMPLE_COM)
+        assert browser_agent.current_title() == "Example Domain"
+        assert "example.com" in browser_agent.current_url()
+
+    def test_history_back_forward_reload(self, browser_agent: MidsceneWebAgent):
+        browser_agent.goto(EXAMPLE_COM)
+        browser_agent.goto(IANA_EXAMPLE)
+        assert "Example" in browser_agent.current_title()
+
+        browser_agent.back()
+        assert browser_agent.current_title() == "Example Domain"
+
+        browser_agent.forward()
+        assert "Example" in browser_agent.current_title()
+
+        browser_agent.reload()
+        assert "iana.org" in browser_agent.current_url()
+        print(f"\n  navigation ok → {browser_agent.current_title()}")
+
+
+@web_mark
+class TestWebTabManagement:
+    """new_tab / list_tabs / switch_tab / close_tab 实战。"""
+
+    def test_open_switch_close_tabs(self, browser_agent: MidsceneWebAgent):
+        browser_agent.goto(EXAMPLE_COM)
+
+        # 新开标签并自动切换为当前操作对象
+        browser_agent.new_tab(HTTPBIN_HTML)
+        tabs = browser_agent.list_tabs()
+        assert len(tabs) == 2
+        assert "Moby-Dick" in browser_agent.current_title() or "Herman" in browser_agent.current_title()
+
+        active = [t for t in tabs if t.get("active")]
+        assert len(active) == 1
+        assert "httpbin.org" in active[0]["url"]
+        print(f"\n  tabs after new_tab → {[t['title'] for t in tabs]}")
+
+        # 切回第一个标签
+        browser_agent.switch_tab(0)
+        assert browser_agent.current_title() == "Example Domain"
+
+        # 关闭第二个标签，仅剩一个
+        browser_agent.close_tab(1)
+        remaining = browser_agent.list_tabs()
+        assert len(remaining) == 1
+        assert remaining[0]["title"] == "Example Domain"
+
+    def test_close_active_tab_defaults_to_current(
+        self, browser_agent: MidsceneWebAgent
+    ):
+        browser_agent.goto(EXAMPLE_COM)
+        browser_agent.new_tab(HTTPBIN_HTML)
+        assert len(browser_agent.list_tabs()) == 2
+
+        # 不传 index 时关闭当前活动标签（httpbin），焦点回到 example.com
+        browser_agent.close_tab()
+        remaining = browser_agent.list_tabs()
+        assert len(remaining) == 1
+        assert remaining[0]["title"] == "Example Domain"
+        assert browser_agent.current_title() == "Example Domain"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Level 2 - PuppeteerDriver 扩展参数（真实浏览器按参数启动）
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@web_mark
+class TestPuppeteerDriverOptions:
+    """扩展的 PuppeteerDriver 选项应能真实透传到浏览器启动并正常工作。"""
+
+    def test_session_starts_with_extended_options(
+        self, fixture_dummy_config: MidsceneConfig
+    ):
+        driver = PuppeteerDriver(
+            viewport={"width": 1024, "height": 768},
+            slow_mo=1,
+            args=["--no-sandbox", "--disable-gpu"],
+            locale="zh-CN",
+        )
+        agent = MidsceneWebAgent(driver=driver, config=fixture_dummy_config)
+        try:
+            agent.goto(EXAMPLE_COM)
+            assert agent.current_title() == "Example Domain"
+        finally:
+            agent.destroy()
+
+    def test_initial_url_in_constructor(self, fixture_dummy_config: MidsceneConfig):
+        agent = MidsceneWebAgent(EXAMPLE_COM, config=fixture_dummy_config)
+        try:
+            assert agent.current_title() == "Example Domain"
+        finally:
+            agent.destroy()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Level 3 - AI 实战（需要真实模型 Key）
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@web_mark
+class TestWebAiActions:
+    """ai_right_click 与 instant action options 的真实模型实战。"""
+
+    def test_ai_right_click_on_context_menu_page(
+        self, ai_web_agent: MidsceneWebAgent
+    ):
+        # the-internet.herokuapp.com/context_menu — Selenium 教程经典右键测试页
+        ai_web_agent.goto(CONTEXT_MENU)
+        ai_web_agent.ai_right_click("页面上写着 click here 的虚线框区域")
+        ai_web_agent.ai_assert(
+            "页面上出现了 You selected a context menu 或类似的右键成功提示"
+        )
+
+    def test_ai_tap_submit_on_selenium_web_form(self, ai_web_agent: MidsceneWebAgent):
+        # selenium.dev 官方 Web Form 示例页
+        ai_web_agent.goto(SELENIUM_WEB_FORM)
+        ai_web_agent.ai_tap("Submit 提交按钮", xpath="//button[@type='submit']")
+        ai_web_agent.ai_assert("页面显示表单已成功提交，或 URL 已跳转到 submitted 页面")
+
+    def test_ai_tap_with_deep_locate_on_selenium_web_form(
+        self, ai_web_agent: MidsceneWebAgent
+    ):
+        ai_web_agent.goto(SELENIUM_WEB_FORM)
+        ai_web_agent.ai_tap("Submit 提交按钮", deep_locate=True)
+        ai_web_agent.ai_assert("页面显示表单已成功提交，或 URL 已跳转到 submitted 页面")
