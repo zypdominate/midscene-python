@@ -73,24 +73,83 @@ function cleanOptions(options) {
     return cleaned;
 }
 
+/** 从 RPC params 提取 Midscene instant action 可选参数 */
+function extractInstantOptions(params) {
+    return cleanOptions({
+        deepLocate: params.deepLocate,
+        xpath: params.xpath,
+        cacheable: params.cacheable,
+    });
+}
+
+/** 按会话保存的配置重建 PuppeteerAgent（newTab / switchTab 共用） */
+function buildPuppeteerAgentOptions(session) {
+    return cleanOptions({
+        aiActionContext: session.aiActionContext,
+        forceSameTabNavigation: session.forceSameTabNavigation,
+        enableTouchEventsInActionSpace: session.enableTouchEventsInActionSpace,
+        waitForNetworkIdleTimeout: session.waitForNetworkIdleTimeout,
+    });
+}
+
+function createPuppeteerAgent(page, session) {
+    const {PuppeteerAgent} = require('@midscene/web/puppeteer');
+    const options = buildPuppeteerAgentOptions(session);
+    return Object.keys(options).length > 0
+        ? new PuppeteerAgent(page, options)
+        : new PuppeteerAgent(page);
+}
+
+async function invokeInstant(sessionId, method, locate, params, orderedArgs = []) {
+    const options = extractInstantOptions(params);
+    const agent = getSession(sessionId).agent;
+    const fn = agent[method];
+    if (!fn) {
+        throw new Error(`${method} is not supported by this agent`);
+    }
+    const args = [...orderedArgs, locate];
+    if (Object.keys(options).length > 0) {
+        args.push(options);
+    }
+    await fn.apply(agent, args);
+    return {ok: true};
+}
+
 // ─── Puppeteer 驱动 ──────────────────────────────────────────────────────────
 
-async function createPuppeteerSession({url, headless, viewport, cdpEndpoint, aiActionContext}) {
+async function createPuppeteerSession(params) {
     const puppeteer = require('puppeteer');
-    const {PuppeteerAgent} = require('@midscene/web/puppeteer');
+
+    const {
+        url,
+        headless,
+        viewport,
+        cdpEndpoint,
+        aiActionContext,
+        slowMo,
+        executablePath,
+        args: customArgs,
+        userAgent,
+        locale,
+        forceSameTabNavigation,
+        enableTouchEventsInActionSpace,
+        waitForNetworkIdleTimeout,
+    } = params;
 
     let browser;
     let ownsBrowser = true;
     if (cdpEndpoint) {
-        // 连接到已有的浏览器实例（用户自管理生命周期）
         browser = await puppeteer.connect({browserURL: cdpEndpoint});
         ownsBrowser = false;
     } else {
-        browser = await puppeteer.launch({
+        const launchArgs = customArgs || ['--no-sandbox', '--disable-setuid-sandbox'];
+        browser = await puppeteer.launch(cleanOptions({
             headless: headless !== false,
             defaultViewport: viewport || null,
-            args: ['--no-sandbox', '--disable-setuid-sandbox'],
-        });
+            args: launchArgs,
+            slowMo,
+            executablePath,
+        }));
     }
 
     const pages = await browser.pages();
@@ -99,14 +158,28 @@ async function createPuppeteerSession({url, headless, viewport, cdpEndpoint, aiA
     if (viewport) {
         await page.setViewport(viewport);
     }
+    if (userAgent) {
+        await page.setUserAgent(userAgent);
+    }
+    if (locale) {
+        await page.setExtraHTTPHeaders({'Accept-Language': locale});
+    }
     if (url) {
         await page.goto(url, {waitUntil: 'networkidle0'});
     }
 
-    const agentOptions = aiActionContext ? {aiActionContext} : {};
-    const agent = new PuppeteerAgent(page, agentOptions);
-
-    return {browser, page, agent, ownsBrowser, driver: 'puppeteer'};
+    const session = {
+        browser,
+        page,
+        ownsBrowser,
+        driver: 'puppeteer',
+        aiActionContext,
+        forceSameTabNavigation,
+        enableTouchEventsInActionSpace,
+        waitForNetworkIdleTimeout,
+    };
+    session.agent = createPuppeteerAgent(page, session);
+    return session;
 }
 
 async function createSessionByDriver(params) {
@@ -177,43 +250,70 @@ const handlers = {
 
     // ── Instant Actions ─────────────────────────────────────────────────────────
 
-    async aiTap({sessionId, locate}) {
-        await getSession(sessionId).agent.aiTap(locate);
-        return {ok: true};
+    async aiTap(params) {
+        const {sessionId, locate} = params;
+        return invokeInstant(sessionId, 'aiTap', locate, params);
     },
 
-    async aiInput({sessionId, locate, value}) {
-        await getSession(sessionId).agent.aiInput(value, locate);
-        return {ok: true};
+    async aiInput(params) {
+        const {sessionId, locate, value} = params;
+        return invokeInstant(sessionId, 'aiInput', locate, params, [value]);
     },
 
-    async aiClearInput({sessionId, locate}) {
-        await getSession(sessionId).agent.aiClearInput?.(locate);
-        return {ok: true};
-    },
-
-    async aiScroll({sessionId, locate, direction, scrollType, distance}) {
-        const options = cleanOptions({scrollType, distance});
-        if (direction) {
-            options.direction = direction;
+    async aiClearInput(params) {
+        const {sessionId, locate} = params;
+        const agent = getSession(sessionId).agent;
+        const options = extractInstantOptions(params);
+        if (agent.aiClearInput) {
+            if (Object.keys(options).length > 0) {
+                await agent.aiClearInput(locate, options);
+            } else {
+                await agent.aiClearInput(locate);
+            }
         }
+        return {ok: true};
+    },
+
+    async aiScroll({sessionId, locate, direction, scrollType, distance, deepLocate, xpath, cacheable}) {
+        const options = cleanOptions({scrollType, distance, direction, deepLocate, xpath, cacheable});
         await getSession(sessionId).agent.aiScroll(options, locate);
         return {ok: true};
     },
 
-    async aiHover({sessionId, locate}) {
-        await getSession(sessionId).agent.aiHover(locate);
+    async aiHover(params) {
+        const {sessionId, locate} = params;
+        return invokeInstant(sessionId, 'aiHover', locate, params);
+    },
+
+    async aiDoubleClick(params) {
+        const {sessionId, locate} = params;
+        const agent = getSession(sessionId).agent;
+        const options = extractInstantOptions(params);
+        if (agent.aiDoubleClick) {
+            if (Object.keys(options).length > 0) {
+                await agent.aiDoubleClick(locate, options);
+            } else {
+                await agent.aiDoubleClick(locate);
+            }
+        }
         return {ok: true};
     },
 
-    async aiDoubleClick({sessionId, locate}) {
-        await getSession(sessionId).agent.aiDoubleClick?.(locate);
+    async aiKeyboardPress(params) {
+        const {sessionId, locate, keyName} = params;
+        const options = extractInstantOptions(params);
+        const agent = getSession(sessionId).agent;
+        if (Object.keys(options).length > 0) {
+            await agent.aiKeyboardPress(keyName, locate, options);
+        } else {
+            await agent.aiKeyboardPress(keyName, locate);
+        }
         return {ok: true};
     },
 
-    async aiKeyboardPress({sessionId, locate, keyName}) {
-        await getSession(sessionId).agent.aiKeyboardPress(keyName, locate);
-        return {ok: true};
+    async aiRightClick(params) {
+        const {sessionId, locate} = params;
+        return invokeInstant(sessionId, 'aiRightClick', locate, params);
     },
 
     async aiAsk({sessionId, prompt}) {
@@ -267,6 +367,30 @@ const handlers = {
         return {ok: true};
     },
 
+    async back({sessionId}) {
+        await getSession(sessionId).page.goBack({waitUntil: 'networkidle0'});
+        return {ok: true};
+    },
+
+    async forward({sessionId}) {
+        await getSession(sessionId).page.goForward({waitUntil: 'networkidle0'});
+        return {ok: true};
+    },
+
+    async reload({sessionId}) {
+        await getSession(sessionId).page.reload({waitUntil: 'networkidle0'});
+        return {ok: true};
+    },
+
+    async getCurrentUrl({sessionId}) {
+        return {url: getSession(sessionId).page.url()};
+    },
+
+    async getCurrentTitle({sessionId}) {
+        const title = await getSession(sessionId).page.title();
+        return {title};
+    },
+
     async setViewport({sessionId, width, height}) {
         await getSession(sessionId).page.setViewport({width, height});
         return {ok: true};
@@ -274,13 +398,58 @@ const handlers = {
 
     async newTab({sessionId, url}) {
         const session = getSession(sessionId);
-        const {PuppeteerAgent} = require('@midscene/web/puppeteer');
         const page = await session.browser.newPage();
         if (url) {
             await page.goto(url, {waitUntil: 'networkidle0'});
         }
         session.page = page;
-        session.agent = new PuppeteerAgent(page);
+        session.agent = createPuppeteerAgent(page, session);
+        return {ok: true};
+    },
+
+    async listTabs({sessionId}) {
+        const session = getSession(sessionId);
+        const pages = await session.browser.pages();
+        const tabs = await Promise.all(pages.map(async (page, index) => ({
+            index,
+            url: page.url(),
+            title: await page.title(),
+            active: page === session.page,
+        })));
+        return {tabs};
+    },
+
+    async switchTab({sessionId, index}) {
+        const session = getSession(sessionId);
+        const pages = await session.browser.pages();
+        if (index < 0 || index >= pages.length) {
+            throw new Error(`Tab index out of range: ${index}`);
+        }
+        session.page = pages[index];
+        session.agent = createPuppeteerAgent(session.page, session);
+        return {ok: true, index};
+    },
+
+    async closeTab({sessionId, index}) {
+        const session = getSession(sessionId);
+        const pages = await session.browser.pages();
+        const idx = index !== null && index !== undefined
+            ? index
+            : pages.indexOf(session.page);
+        if (idx < 0 || idx >= pages.length) {
+            throw new Error(`Tab index out of range: ${index}`);
+        }
+        if (pages.length === 1) {
+            throw new Error('Cannot close the last tab');
+        }
+        const pageToClose = pages[idx];
+        const wasActive = pageToClose === session.page;
+        await pageToClose.close();
+        if (wasActive) {
+            const remaining = await session.browser.pages();
+            session.page = remaining[Math.min(idx, remaining.length - 1)];
+            session.agent = createPuppeteerAgent(session.page, session);
+        }
         return {ok: true};
     },
 
@@ -292,7 +461,9 @@ const handlers = {
     },
 
     setAIActContext({sessionId, aiActionContext}) {
-        getSession(sessionId).agent.setAIActContext?.(aiActionContext);
+        const session = getSession(sessionId);
+        session.aiActionContext = aiActionContext;
+        session.agent.setAIActContext?.(aiActionContext);
         return {ok: true};
     },
 

@@ -23,6 +23,14 @@ logger = logging.getLogger("midscene.agent")
 
 _DEFAULT_TIMEOUT = 120
 
+# Instant action 可选参数：Python snake_case → RPC camelCase
+_INSTANT_OPTION_ALIASES: dict[str, str] = {
+    "deep_locate": "deepLocate",
+    "deep_think": "deepLocate",
+    "xpath": "xpath",
+    "cacheable": "cacheable",
+}
+
 
 class BaseAgent:
     #: 子类必须覆盖：指向该平台的 Node 服务
@@ -81,19 +89,35 @@ class BaseAgent:
             **params,
         )
 
+    @staticmethod
+    def _pack_instant_options(**options: Any) -> dict[str, Any]:
+        """将 instant action 可选参数打包为 RPC camelCase 字段。"""
+        packed: dict[str, Any] = {}
+        for key, value in options.items():
+            if value is None:
+                continue
+            rpc_key = _INSTANT_OPTION_ALIASES.get(key, key)
+            packed[rpc_key] = value
+        return packed
+
     # ── AI actions ───────────────────────────────────────────────────────────────
 
     def ai_action(self, prompt: str) -> None:
         self._rpc("aiAct", prompt=prompt)
 
-    def ai_tap(self, locate: str) -> None:
-        self._rpc("aiTap", locate=locate)
+    def ai_tap(self, locate: str, **options: Any) -> None:
+        self._rpc("aiTap", locate=locate, **self._pack_instant_options(**options))
 
-    def ai_input(self, locate: str, value: str) -> None:
-        self._rpc("aiInput", locate=locate, value=value)
+    def ai_input(self, locate: str, value: str, **options: Any) -> None:
+        self._rpc(
+            "aiInput",
+            locate=locate,
+            value=value,
+            **self._pack_instant_options(**options),
+        )
 
-    def ai_clear_input(self, locate: str) -> None:
-        self._rpc("aiClearInput", locate=locate)
+    def ai_clear_input(self, locate: str, **options: Any) -> None:
+        self._rpc("aiClearInput", locate=locate, **self._pack_instant_options(**options))
 
     def ai_scroll(
             self,
@@ -101,6 +125,7 @@ class BaseAgent:
             direction: str = "down",
             scroll_type: str | None = None,
             distance: Any = None,
+            **options: Any,
     ) -> None:
         """
         滚动操作。具体行为由后端平台实现决定。
@@ -128,13 +153,24 @@ class BaseAgent:
             direction=direction,
             scrollType=scroll_type,
             distance=distance_value,
+            **self._pack_instant_options(**options),
         )
 
-    def ai_double_click(self, locate: str) -> None:
-        self._rpc("aiDoubleClick", locate=locate)
+    def ai_double_click(self, locate: str, **options: Any) -> None:
+        self._rpc("aiDoubleClick", locate=locate, **self._pack_instant_options(**options))
 
-    def ai_keyboard_press(self, key_name: str, locate: str | None = None) -> None:
-        self._rpc("aiKeyboardPress", locate=locate, keyName=key_name)
+    def ai_keyboard_press(
+            self,
+            key_name: str,
+            locate: str | None = None,
+            **options: Any,
+    ) -> None:
+        self._rpc(
+            "aiKeyboardPress",
+            locate=locate,
+            keyName=key_name,
+            **self._pack_instant_options(**options),
+        )
 
     def ai_ask(self, prompt: str) -> Any:
         return self._rpc("aiAsk", prompt=prompt).get("data")
