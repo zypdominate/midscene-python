@@ -429,15 +429,60 @@ const handlers = {
         return {tabs};
     },
 
-    async switchTab({sessionId, index}) {
+    async switchTab({sessionId, index, url}) {
         const session = getSession(sessionId);
         const pages = await session.browser.pages();
-        if (index < 0 || index >= pages.length) {
+        let targetIndex = index;
+        if (url !== null && url !== undefined) {
+            targetIndex = pages.findIndex((page) => {
+                const pageUrl = page.url();
+                return pageUrl === url || pageUrl.includes(url);
+            });
+            if (targetIndex < 0) {
+                throw new Error(`No tab matching url: ${url}`);
+            }
+        } else if (targetIndex === null || targetIndex === undefined) {
+            throw new Error('switchTab requires index or url');
+        } else if (targetIndex < 0 || targetIndex >= pages.length) {
             throw new Error(`Tab index out of range: ${index}`);
         }
-        session.page = pages[index];
+        session.page = pages[targetIndex];
         session.agent = createPuppeteerAgent(session.page, session);
-        return {ok: true, index};
+        return {ok: true, index: targetIndex};
+    },
+
+    async waitForSelector({sessionId, selector, timeoutMs, visible}) {
+        const options = {timeout: timeoutMs ?? 30000};
+        if (visible) {
+            options.visible = true;
+        }
+        await getSession(sessionId).page.waitForSelector(selector, options);
+        return {ok: true};
+    },
+
+    async waitForNavigation({sessionId, waitUntil, timeoutMs}) {
+        await getSession(sessionId).page.waitForNavigation({
+            waitUntil: waitUntil || 'networkidle0',
+            timeout: timeoutMs ?? 30000,
+        });
+        return {ok: true};
+    },
+
+    async runScript({sessionId, script}) {
+        const result = await getSession(sessionId).page.evaluate((code) => {
+            try {
+                // eslint-disable-next-line no-eval
+                return eval(code);
+            } catch (error) {
+                if (error instanceof SyntaxError) {
+                    // eslint-disable-next-line no-eval
+                    eval(code);
+                    return undefined;
+                }
+                throw error;
+            }
+        }, script);
+        return {result};
     },
 
     async closeTab({sessionId, index}) {

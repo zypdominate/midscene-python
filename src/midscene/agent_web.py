@@ -9,6 +9,7 @@ from ._internal.base_agent import BaseAgent
 from ._internal.runtime import ServiceSpec
 from .config import MidsceneConfig
 from .drivers import PuppeteerDriver, WebDriver
+from .exceptions import MidsceneError
 
 #: Web 平台的 Node 服务定义（缓存在 ~/.midscene/web/node_service/）
 WEB_SERVICE_SPEC = ServiceSpec(
@@ -88,6 +89,43 @@ class MidsceneWebAgent(BaseAgent):
         """设置视口尺寸。"""
         self._rpc("setViewport", width=width, height=height)
 
+    def wait_for_selector(
+            self,
+            selector: str,
+            *,
+            timeout_ms: int = 30000,
+            visible: bool = False,
+    ) -> None:
+        """等待 CSS 选择器匹配的元素出现在页面中。"""
+        self._rpc(
+            "waitForSelector",
+            selector=selector,
+            timeoutMs=timeout_ms,
+            visible=visible,
+        )
+
+    def wait_for_navigation(
+            self,
+            *,
+            wait_until: str = "networkidle0",
+            timeout_ms: int = 30000,
+    ) -> None:
+        """等待下一次页面导航完成（需在导航触发前或并发调用）。"""
+        rpc_timeout = max(self.DEFAULT_TIMEOUT, timeout_ms // 1000 + 10)
+        self._rpc(
+            "waitForNavigation",
+            timeout=rpc_timeout,
+            waitUntil=wait_until,
+            timeoutMs=timeout_ms,
+        )
+
+    def run_script(self, js: str) -> Any:
+        """在页面上下文中执行 JavaScript 并返回结果（``page.evaluate``）。
+
+        传入表达式（如 ``document.title``）或语句（如 ``window.location.href = '...'``）。
+        """
+        return self._rpc("runScript", script=js).get("result")
+
     # ── 多标签管理 ────────────────────────────────────────────────────────────────
 
     def new_tab(self, url: str | None = None) -> None:
@@ -102,9 +140,21 @@ class MidsceneWebAgent(BaseAgent):
         """列出浏览器中所有标签页（index / url / title / active）。"""
         return self._rpc("listTabs").get("tabs", [])
 
-    def switch_tab(self, index: int) -> None:
-        """切换到指定索引的标签页并重建 Midscene agent。"""
-        self._rpc("switchTab", index=index)
+    def switch_tab(
+            self,
+            index: int | None = None,
+            *,
+            url: str | None = None,
+    ) -> None:
+        """切换到指定标签页并重建 Midscene agent。
+
+        须指定 ``index`` 或 ``url`` 之一（不可同时指定）。
+        ``url`` 按完整匹配或子串匹配查找标签页。
+        """
+        if (index is None) == (url is None):
+            raise MidsceneError("switch_tab 需要指定 index 或 url 之一")
+        params: dict[str, Any] = {"index": index} if index is not None else {"url": url}
+        self._rpc("switchTab", **params)
         self._url = self.current_url()
 
     def close_tab(self, index: int | None = None) -> None:
