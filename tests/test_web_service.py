@@ -29,6 +29,8 @@ midscene-web 测试
 
 from __future__ import annotations
 
+import threading
+import time
 import uuid
 from collections.abc import Generator
 
@@ -177,6 +179,36 @@ class TestWebNavigation:
         assert "iana.org" in browser_agent.current_url()
         print(f"\n  navigation ok → {browser_agent.current_title()}")
 
+    def test_wait_for_selector(self, browser_agent: MidsceneWebAgent):
+        browser_agent.goto(EXAMPLE_COM)
+        browser_agent.wait_for_selector("h1", visible=True)
+        heading = browser_agent.run_script("document.querySelector('h1').textContent")
+        assert "Example" in heading
+
+    def test_wait_for_navigation(self, browser_agent: MidsceneWebAgent):
+        browser_agent.goto(EXAMPLE_COM)
+
+        nav_error: list[BaseException] = []
+
+        def wait_for_nav() -> None:
+            try:
+                browser_agent.wait_for_navigation(timeout_ms=15000)
+            except BaseException as exc:  # noqa: BLE001 - collect for main thread
+                nav_error.append(exc)
+
+        waiter = threading.Thread(target=wait_for_nav)
+        waiter.start()
+        time.sleep(0.2)
+        browser_agent.run_script(f"window.location.href = {IANA_EXAMPLE!r}")
+        waiter.join(timeout=20)
+        assert not nav_error, nav_error[0] if nav_error else None
+        assert "iana.org" in browser_agent.current_url()
+
+    def test_run_script(self, browser_agent: MidsceneWebAgent):
+        browser_agent.goto(EXAMPLE_COM)
+        assert browser_agent.run_script("document.title") == "Example Domain"
+        assert browser_agent.run_script("typeof window") == "object"
+
 
 @web_mark
 class TestWebTabManagement:
@@ -189,16 +221,22 @@ class TestWebTabManagement:
         browser_agent.new_tab(HTTPBIN_HTML)
         tabs = browser_agent.list_tabs()
         assert len(tabs) == 2
-        assert "Moby-Dick" in browser_agent.current_title() or "Herman" in browser_agent.current_title()
+        assert "httpbin.org" in browser_agent.current_url()
 
         active = [t for t in tabs if t.get("active")]
         assert len(active) == 1
         assert "httpbin.org" in active[0]["url"]
         print(f"\n  tabs after new_tab → {[t['title'] for t in tabs]}")
 
-        # 切回第一个标签
+        # 切回第一个标签（按 index）
         browser_agent.switch_tab(0)
         assert browser_agent.current_title() == "Example Domain"
+
+        # 再切到 httpbin（按 url 子串）
+        browser_agent.switch_tab(url="httpbin.org")
+        assert "httpbin.org" in browser_agent.current_url()
+
+        browser_agent.switch_tab(0)
 
         # 关闭第二个标签，仅剩一个
         browser_agent.close_tab(1)

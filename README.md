@@ -165,7 +165,7 @@ agent = MidsceneWebAgent(
 agent = MidsceneWebAgent(driver=PuppeteerDriver(cdp_endpoint="http://127.0.0.1:9222"))
 ```
 
-网页专有方法：`goto(url)`、`new_tab(url=None)`、`set_viewport(width, height)`、`ai_hover(locate)`，以及全部跨平台 `ai_*` 方法。`PlaywrightDriver` / `BridgeDriver` 为占位，后续接入。
+网页专有方法：`goto` / `back` / `forward` / `reload` / `current_url` / `current_title`、多标签（`new_tab` / `list_tabs` / `switch_tab` / `close_tab`）、`set_viewport`、`wait_for_selector` / `wait_for_navigation`、`run_script`、`ai_hover` / `ai_right_click`，以及全部跨平台 `ai_*` 方法。`PlaywrightDriver` / `BridgeDriver` 为占位，后续接入。
 
 ---
 
@@ -487,7 +487,7 @@ src/midscene/
 ├── config.py              # MidsceneConfig（环境变量 / .env 支持）
 ├── exceptions.py          # 公开异常体系
 ├── agent_android.py       # MidsceneAgent(BaseAgent) + 设备/系统方法
-├── agent_web.py           # MidsceneWebAgent(BaseAgent) + goto/new_tab/set_viewport
+├── agent_web.py           # MidsceneWebAgent(BaseAgent) + 网页导航/等待/脚本执行
 ├── drivers.py             # PuppeteerDriver（实现）+ Playwright/Bridge（占位）
 ├── py.typed
 ├── _internal/             # 私有实现（非公共 API，可能随版本变动）
