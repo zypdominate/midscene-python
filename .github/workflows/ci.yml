@@ -60,7 +60,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.midscene
-          key: midscene-${{ runner.os }}-node22-${{ hashFiles('src/midscene/_node_driver/**/service/package.json') }}
+          key: midscene-${{ runner.os }}-node22-${{ hashFiles('src/midscene/_node_driver/**/package.json') }}
           restore-keys: |
             midscene-${{ runner.os }}-node22-
       - name: Install package

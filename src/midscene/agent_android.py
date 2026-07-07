@@ -13,7 +13,7 @@ from .config import MidsceneConfig
 ANDROID_SERVICE_SPEC = ServiceSpec(
     name="android",
     dist_name="midscene",
-    source_dir=Path(__file__).parent / "_node_driver" / "android" / "service",
+    source_dir=Path(__file__).parent / "_node_driver" / "android",
     label="@midscene/android",
 )
 

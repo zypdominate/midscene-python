@@ -7,6 +7,7 @@
 
 ### 变更
 
+- **Node 服务源码目录**：`_node_driver/android/service`、`_node_driver/web/service` 上移至 `_node_driver/android`、`_node_driver/web`（`package.json` + `service.js` 与平台目录同级）。
 - **Android 入口重命名（破坏性）**：`MidsceneAgent` 更名为 **`MidsceneAndroidAgent`**，与 `MidsceneWebAgent` 对称。旧名 `MidsceneAgent` 仍可作为弃用别名导入，实例化时会发出 `DeprecationWarning`。
 
 ## [0.1.0] - 2026-06-28

@@ -500,8 +500,8 @@ src/midscene/
 │   ├── _pytest_plugin.py  # midscene_agent / midscene_web_agent fixture + pytest11 入口
 │   └── _pytest_support.py # pytest 插件共享逻辑（失败截图/报告）
 └── _node_driver/
-    ├── android/service/   # package.json(@midscene/android) + service.js
-    └── web/service/       # package.json(@midscene/web + puppeteer) + service.js
+    ├── android/             # package.json(@midscene/android) + service.js
+    └── web/                 # package.json(@midscene/web + puppeteer) + service.js
 
 # 运行时缓存（不在 pip 包内，android/web 共享 Node 运行时）：
 # ~/.midscene/node_runtime/          ← Node + npm

@@ -54,10 +54,10 @@ include = ["midscene*"]
 [tool.setuptools.package-data]
 midscene = [
     "py.typed",
-    "_node_driver/android/service/package.json",
-    "_node_driver/android/service/service.js",
-    "_node_driver/web/service/package.json",
-    "_node_driver/web/service/service.js",
+    "_node_driver/android/package.json",
+    "_node_driver/android/service.js",
+    "_node_driver/web/package.json",
+    "_node_driver/web/service.js",
 ]
 
 [tool.pytest.ini_options]

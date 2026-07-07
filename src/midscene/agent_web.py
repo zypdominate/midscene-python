@@ -15,7 +15,7 @@ from .exceptions import MidsceneError
 WEB_SERVICE_SPEC = ServiceSpec(
     name="web",
     dist_name="midscene",
-    source_dir=Path(__file__).parent / "_node_driver" / "web" / "service",
+    source_dir=Path(__file__).parent / "_node_driver" / "web",
     label="@midscene/web",
 )
 

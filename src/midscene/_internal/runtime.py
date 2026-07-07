@@ -43,7 +43,7 @@ class ServiceSpec:
         name: 缓存命名空间，如 ``"android"`` / ``"web"``。决定缓存目录
             ``~/.midscene/<name>/node_service/``。
         dist_name: PyPI 发行包名（用于读取版本号做缓存失效判定）。
-        source_dir: 包内 ``_node_driver/service`` 目录（bundled package.json + service.js）。
+        source_dir: 包内 ``_node_driver/<platform>`` 目录（bundled package.json + service.js）。
         label: 人类可读标签，仅用于日志/横幅，如 ``"@midscene/android"``。
     """
 
@@ -174,7 +174,7 @@ def _bundled_package_json_hash(spec: ServiceSpec) -> str:
 
 
 def is_bundled_source_newer_than_cache(spec: ServiceSpec) -> bool:
-    """检查 _node_driver/service 中的 package.json / service.js 是否与缓存不一致。"""
+    """检查 _node_driver/<platform> 中的 package.json / service.js 是否与缓存不一致。"""
     for name in SERVICE_SOURCE_FILES:
         src = spec.source_dir / name
         dst = spec.cache_dir / name
@@ -222,7 +222,7 @@ def is_cache_stale(spec: ServiceSpec) -> bool:
 
 
 def sync_node_service_sources(spec: ServiceSpec) -> None:
-    """将 _node_driver/service 源码同步到缓存目录（不触发 npm install）。"""
+    """将 _node_driver/<platform> 源码同步到缓存目录（不触发 npm install）。"""
     spec.cache_dir.mkdir(parents=True, exist_ok=True)
     for name in SERVICE_SOURCE_FILES:
         src = spec.source_dir / name
