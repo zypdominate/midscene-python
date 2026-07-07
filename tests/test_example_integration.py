@@ -1,12 +1,12 @@
 """
 示例：如何将 midscene 集成到现有 Python 自动化测试框架。
 
-直接创建 MidsceneAgent，与现有设备封装并行使用。
+直接创建 MidsceneAndroidAgent，与现有设备封装并行使用。
 """
 
 import pytest
 
-from midscene import MidsceneAgent
+from midscene import MidsceneAndroidAgent
 
 # ─────────────────────────────────────────────────────────────────────────────
 # conftest.py 示例
@@ -15,7 +15,7 @@ from midscene import MidsceneAgent
 
 @pytest.fixture
 def agent():
-    session = MidsceneAgent()
+    session = MidsceneAndroidAgent()
     try:
         yield session
     finally:
@@ -34,7 +34,7 @@ class TestBasicAndroidActions:
     这些用例旨在任何 Android 设备上都能运行，不依赖特定 App。
     """
 
-    def test_system_navigation(self, agent: MidsceneAgent):
+    def test_system_navigation(self, agent: MidsceneAndroidAgent):
         """测试基础系统导航操作。"""
         agent.home()
         agent.ai_assert("我正处于手机主屏幕或桌面")
@@ -46,7 +46,7 @@ class TestBasicAndroidActions:
         agent.home()
         agent.ai_assert("我回到了手机主屏幕或桌面")
 
-    def test_settings_interaction(self, agent: MidsceneAgent):
+    def test_settings_interaction(self, agent: MidsceneAndroidAgent):
         """测试系统设置页面的基本操作。"""
         # 通过 ADB 启动设置应用 (所有 Android 通用)
         agent.run_adb_shell("am start -a android.settings.SETTINGS")
@@ -61,7 +61,7 @@ class TestBasicAndroidActions:
         agent.back()
         agent.ai_assert("回到了设置主页面")
 
-    def test_extract_system_info(self, agent: MidsceneAgent):
+    def test_extract_system_info(self, agent: MidsceneAndroidAgent):
         """测试从设置界面提取结构化数据。"""
         # 确保在设置主页
         agent.run_adb_shell("am start -a android.settings.SETTINGS")
@@ -75,7 +75,7 @@ class TestBasicAndroidActions:
         assert len(items) > 0
         print(f"\n  Detected settings: {items}")
 
-    def test_screenshot_and_status(self, agent: MidsceneAgent):
+    def test_screenshot_and_status(self, agent: MidsceneAndroidAgent):
         """测试截图获取和状态检查。"""
         # 获取 Base64 截图
         base64_data = agent.get_screenshot()

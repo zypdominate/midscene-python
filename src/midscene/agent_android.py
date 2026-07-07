@@ -1,4 +1,4 @@
-"""MidsceneAgent：Python 侧 Android AI 操作接口（基于 midscene 共享底层）。"""
+"""MidsceneAndroidAgent：Python 侧 Android AI 操作接口（基于 midscene 共享底层）。"""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ ANDROID_SERVICE_SPEC = ServiceSpec(
 )
 
 
-class MidsceneAgent(BaseAgent):
+class MidsceneAndroidAgent(BaseAgent):
     """AI 驱动的 Android 设备操作接口。
 
     继承自 :class:`midscene.BaseAgent`，复用全部跨平台 ``ai_*`` 方法，

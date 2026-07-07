@@ -13,7 +13,7 @@
 
 | 模块 | 能力 | 入口 |
 |------|------|------|
-| `agent_android` | Android 自动化（ADB + `@midscene/android`） | `from midscene import MidsceneAgent` |
+| `agent_android` | Android 自动化（ADB + `@midscene/android`） | `from midscene import MidsceneAndroidAgent` |
 | `agent_web` / `drivers` | 网页自动化（Puppeteer + `@midscene/web`，预留 Playwright/Bridge） | `from midscene import MidsceneWebAgent` |
 | 共享底层 | 配置、异常、Node 运行时桥接、RPC 服务管理、`BaseAgent` | `from midscene import MidsceneConfig, BaseAgent` |
 
@@ -48,7 +48,7 @@ midscene（共享底层）
 ├── NodeServiceManager（按平台 ServiceSpec 多实例：android / web 各一个 Node 进程）
 └── BaseAgent（跨平台 ai_action / ai_tap / ai_query / ai_assert …）
         │
-        ├── MidsceneAgent     → @midscene/android → ADB → Android 设备 / 模拟器
+        ├── MidsceneAndroidAgent → @midscene/android → ADB → Android 设备 / 模拟器
         └── MidsceneWebAgent  → @midscene/web → Puppeteer → Chromium 浏览器
 ```
 
@@ -97,12 +97,12 @@ MIDSCENE_MODEL_FAMILY=doubao-seed
 ### 2. 编写测试
 
 ```python
-from midscene import MidsceneAgent
+from midscene import MidsceneAndroidAgent
 
 # 从 .env 或环境变量自动读取配置
-agent = MidsceneAgent("emulator-5556")
+agent = MidsceneAndroidAgent("emulator-5556")
 
-with MidsceneAgent("emulator-5556") as agent:
+with MidsceneAndroidAgent("emulator-5556") as agent:
     agent.ai_action("等待应用首页加载完成")
     agent.ai_tap("登录按钮")
     agent.ai_input("用户名输入框", "testuser")
@@ -117,17 +117,17 @@ with MidsceneAgent("emulator-5556") as agent:
 ```python
 # conftest.py
 import pytest
-from midscene import MidsceneAgent
+from midscene import MidsceneAndroidAgent
 
 @pytest.fixture
 def agent():
-    ag = MidsceneAgent("emulator-5556")
+    ag = MidsceneAndroidAgent("emulator-5556")
     yield ag
     ag.destroy()
 
 
 # test_login.py
-def test_login(agent: MidsceneAgent):
+def test_login(agent: MidsceneAndroidAgent):
     agent.ai_action("打开登录页面")
     agent.ai_input("用户名", "testuser")
     agent.ai_input("密码", "password")
@@ -247,10 +247,10 @@ def test_search(midscene_web_agent):
 可以通过环境变量、`.env` 文件或代码直接传入配置：
 
 ```python
-from midscene import MidsceneAgent, MidsceneConfig
+from midscene import MidsceneAndroidAgent, MidsceneConfig
 
 # 方式一：从 .env / 环境变量自动读取（推荐）
-agent = MidsceneAgent("emulator-5556")
+agent = MidsceneAndroidAgent("emulator-5556")
 
 # 方式二：代码直接传入
 config = MidsceneConfig(
@@ -259,7 +259,7 @@ config = MidsceneConfig(
     model_name="doubao-seed-1-6-vision-250815",
     model_family="doubao-seed",
 )
-agent = MidsceneAgent("emulator-5556", config)
+agent = MidsceneAndroidAgent("emulator-5556", config)
 ```
 
 ### 支持的模型家族
@@ -290,13 +290,15 @@ agent = MidsceneAgent("emulator-5556", config)
 ### 初始化与销毁
 
 ```python
-agent = MidsceneAgent(device_id, config=None)
+agent = MidsceneAndroidAgent(device_id, config=None)
 # device_id : ADB 设备 ID，如 "emulator-5556" 或 "192.168.1.100:5555"
 # config    : MidsceneConfig 实例，可选，默认从环境变量读取
 
 agent.destroy()        # 释放 session，进程退出时自动调用
 agent.is_closed()      # 返回 True/False
 ```
+
+> **弃用说明**：`MidsceneAgent` 已更名为 `MidsceneAndroidAgent`（与 `MidsceneWebAgent` 对称）。旧名仍可 `from midscene import MidsceneAgent` 导入，但实例化时会触发 `DeprecationWarning`，将在后续版本移除。
 
 ### Auto Planning
 
@@ -483,10 +485,10 @@ python tools/upload_pypi.py --require-all --yes
 
 ```
 src/midscene/
-├── __init__.py            # 顶层导出（MidsceneAgent / MidsceneWebAgent / 驱动 / 异常 …）
+├── __init__.py            # 顶层导出（MidsceneAndroidAgent / MidsceneWebAgent / 驱动 / 异常 …）
 ├── config.py              # MidsceneConfig（环境变量 / .env 支持）
 ├── exceptions.py          # 公开异常体系
-├── agent_android.py       # MidsceneAgent(BaseAgent) + 设备/系统方法
+├── agent_android.py       # MidsceneAndroidAgent(BaseAgent) + 设备/系统方法
 ├── agent_web.py           # MidsceneWebAgent(BaseAgent) + 网页导航/等待/脚本执行
 ├── drivers.py             # PuppeteerDriver（实现）+ Playwright/Bridge（占位）
 ├── py.typed

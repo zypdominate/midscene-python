@@ -3,6 +3,12 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，
 并采用 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 变更
+
+- **Android 入口重命名（破坏性）**：`MidsceneAgent` 更名为 **`MidsceneAndroidAgent`**，与 `MidsceneWebAgent` 对称。旧名 `MidsceneAgent` 仍可作为弃用别名导入，实例化时会发出 `DeprecationWarning`。
+
 ## [0.1.0] - 2026-06-28
 
 首个以 **`midscene`** 名义发布到 PyPI 的版本：Android 与 Web 自动化合并为单一包，内部按模块划分，同时新增网页自动化能力。

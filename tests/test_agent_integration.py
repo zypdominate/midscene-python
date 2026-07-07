@@ -1,5 +1,5 @@
 """
-集成测试：NodeServiceManager + MidsceneAgent 真实场景
+集成测试：NodeServiceManager + MidsceneAndroidAgent 真实场景
 
 测试分三个层次，从内向外逐层覆盖：
 
@@ -7,7 +7,7 @@
     通过备份/还原缓存元数据，验证 _runtime.is_cache_stale / _invalidate_cache 等行为。
 
   Level 2 - Node 服务 + Agent 初始化（需要内置 Node 二进制，无需 Android 设备）
-    真实启动 Node RPC 服务，验证 MidsceneAgent 的初始化路径和错误处理。
+    真实启动 Node RPC 服务，验证 MidsceneAndroidAgent 的初始化路径和错误处理。
     createSession 在无设备时会返回 MidsceneRPCError，这属于预期行为。
 
   Level 3 - 完整 AI 操作（需要 Android 设备 + AI Key）
@@ -34,7 +34,7 @@ from midscene import MidsceneConfig, MidsceneNodeServiceError
 from midscene._internal import runtime
 from midscene._internal.node_service import NodeServiceManager
 from midscene.agent_android import ANDROID_SERVICE_SPEC as SPEC
-from midscene.agent_android import MidsceneAgent
+from midscene.agent_android import MidsceneAndroidAgent
 
 # ─── 标记定义 ─────────────────────────────────────────────────────────────────
 
@@ -392,11 +392,11 @@ class TestNodeServiceRPC:
         print("\n  10 concurrent pings: all OK")
 
 
-class TestMidsceneAgentInit:
-    """Level 2：MidsceneAgent 仅需 device_id，配置来自环境变量。"""
+class TestMidsceneAndroidAgentInit:
+    """Level 2：MidsceneAndroidAgent 仅需 device_id，配置来自环境变量。"""
 
     """
-    验证 MidsceneAgent 的初始化路径与 Node 服务的交互。
+    验证 MidsceneAndroidAgent 的初始化路径与 Node 服务的交互。
 
     createSession 需要真实 Android 设备；在无设备的 CI 环境中，
     预期行为是 Node 侧返回错误，Python 侧将其包装为 MidsceneRPCError。
@@ -405,7 +405,7 @@ class TestMidsceneAgentInit:
 
     def test_agent_node_manager_port_used(self, node_service):
         """
-        验证 MidsceneAgent 确实向 NodeServiceManager 提供的端口发送请求。
+        验证 MidsceneAndroidAgent 确实向 NodeServiceManager 提供的端口发送请求。
         通过观察 RPC 请求是否到达正确端口（间接验证：ping 可达即证明端口正确）。
         """
         port = node_service.port
@@ -446,14 +446,14 @@ def real_agent():
     """
     完整初始化流程：
       1. NodeServiceManager 启动 Node 子进程
-      2. MidsceneAgent 创建 Android session
+      2. MidsceneAndroidAgent 创建 Android session
     模块内所有 device 测试共享同一个 session。
     """
     _reset_singleton()
 
     ai_config = MidsceneConfig.from_env()
     device_id = _require_connected_device_id(ai_config)
-    agent = MidsceneAgent(device_id)
+    agent = MidsceneAndroidAgent(device_id)
     print(f"\n  Using Android device: {agent._device_id}")
     print(f"  Session created: {agent._session_id}")
 
@@ -549,7 +549,7 @@ class TestAIActionsOnRealDevice:
         """
         ai_config = MidsceneConfig.from_env()
         device_id = _require_connected_device_id(ai_config)
-        agent = MidsceneAgent(device_id)
+        agent = MidsceneAndroidAgent(device_id)
         session_id = agent._session_id
 
         assert session_id is not None

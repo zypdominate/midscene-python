@@ -1,7 +1,7 @@
 /**
  * midscene-android Node.js RPC Service
  *
- * 作为 Python 侧 MidsceneAgent 的后端，通过 JSON-RPC 2.0 over HTTP 通信。
+ * 作为 Python 侧 MidsceneAndroidAgent 的后端，通过 JSON-RPC 2.0 over HTTP 通信。
  * 由 Python 的 NodeServiceManager 启动，进程级单例，支持多 session 并发。
  **/
 

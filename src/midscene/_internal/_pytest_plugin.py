@@ -6,7 +6,7 @@ midscene pytest 插件
 
 提供：
 
-1. ``midscene_agent`` fixture（Android）：开箱即用的 :class:`MidsceneAgent`，
+1. ``midscene_agent`` fixture（Android）：开箱即用的 :class:`MidsceneAndroidAgent`，
    设备 ID 与 AI 配置从 CLI 参数或环境变量自动读取。
 2. ``midscene_web_agent`` fixture（Web）：开箱即用的 :class:`MidsceneWebAgent`
    （默认 Puppeteer 无头）。
@@ -25,7 +25,7 @@ import pytest
 from . import _pytest_support as support
 
 if TYPE_CHECKING:
-    from ..agent_android import MidsceneAgent
+    from ..agent_android import MidsceneAndroidAgent
     from ..agent_web import MidsceneWebAgent
 
 
@@ -89,9 +89,9 @@ def pytest_runtest_makereport(
 @pytest.fixture
 def midscene_agent(
         request: pytest.FixtureRequest,
-) -> Generator[MidsceneAgent, None, None]:
+) -> Generator[MidsceneAndroidAgent, None, None]:
     """
-    提供已就绪的 MidsceneAgent；测试失败时自动保存截图与 Midscene HTML 报告。
+    提供已就绪的 MidsceneAndroidAgent；测试失败时自动保存截图与 Midscene HTML 报告。
 
     设备 ID 解析顺序
 
@@ -102,7 +102,7 @@ def midscene_agent(
 
     AI 配置: 从 ``MIDSCENE_MODEL_*`` 环境变量 / ``.env`` 文件自动读取。
     """
-    from ..agent_android import MidsceneAgent
+    from ..agent_android import MidsceneAndroidAgent
     from ..config import MidsceneConfig
 
     device_id: str | None = (
@@ -115,7 +115,7 @@ def midscene_agent(
     )
 
     config = MidsceneConfig.from_env()
-    agent = MidsceneAgent(device_id, config)
+    agent = MidsceneAndroidAgent(device_id, config)
 
     support.bind_agent(request.node, agent, artifact_dir)
 
