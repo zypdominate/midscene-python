@@ -12,12 +12,14 @@ import time
 import uuid
 from pathlib import Path
 
+import pytest
 import requests
 
 from midscene import MidsceneConfig
 from midscene._internal import node_bootstrap, runtime
 from midscene._internal.node_service import NodeServiceManager
 from midscene.agent_android import ANDROID_SERVICE_SPEC
+from midscene.exceptions import MidsceneConfigError
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -173,6 +175,24 @@ class TestNodeServiceStartup:
         assert port1 == port2, "Singleton should return same port"
         assert mgr1 is mgr2, "Should be same instance"
         print(f"\n  Singleton port: {port1}")
+
+    def test_config_mismatch_raises(self, fixture_dummy_config):
+        """同一平台再次传入不同 MidsceneConfig 时应 fail-loud，而非静默忽略。"""
+        mgr = get_node_service(fixture_dummy_config)
+        mgr.ensure_started()
+
+        other = MidsceneConfig(
+            base_url=fixture_dummy_config.base_url,
+            api_key="another-key-should-conflict",
+            model_name=fixture_dummy_config.model_name,
+            model_family=fixture_dummy_config.model_family,
+        )
+        with pytest.raises(MidsceneConfigError, match="different MidsceneConfig"):
+            get_node_service(other)
+
+        # 同配置仍可复用
+        again = get_node_service(fixture_dummy_config)
+        assert again is mgr
 
     def test_service_survives_multiple_rpc_calls(self, fixture_dummy_config):
         """连续发送多次 ping，服务应保持稳定。"""

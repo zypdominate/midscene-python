@@ -5,10 +5,21 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-07-08
+
+### 新增
+
+- **Web 能力扩展**：`wait_for_selector` / `wait_for_navigation` / `run_script`；`switch_tab` 支持按 URL 匹配；`ai_right_click`；导航与多标签（`back` / `forward` / `reload` / `current_url` / `current_title` / `list_tabs` / `close_tab`）；instant action 支持 `deep_locate` / `xpath` / `cacheable` 透传；`PuppeteerDriver` 扩展启动参数（`slow_mo`、`executable_path`、`args`、`user_agent`、`locale` 等）。
+
 ### 变更
 
 - **Node 服务源码目录**：`_node_driver/android/service`、`_node_driver/web/service` 上移至 `_node_driver/android`、`_node_driver/web`（`package.json` + `service.js` 与平台目录同级）。
 - **Android 入口重命名（破坏性）**：`MidsceneAgent` 更名为 **`MidsceneAndroidAgent`**，与 `MidsceneWebAgent` 对称。旧名 `MidsceneAgent` 仍可作为弃用别名导入，实例化时会发出 `DeprecationWarning`。
+
+### 修复
+
+- **`NodeServiceManager.get` 配置冲突**：同一平台已缓存的管理器若再次传入不同 `MidsceneConfig`，不再静默忽略，改为抛出 `MidsceneConfigError`（需 `NodeServiceManager.reset(...)` 或重启进程后才能换 Key）。
+- README：纠正「Node.js 已内置于 wheel」的表述；补充 `.gitignore` 对 `.env` / `.env.*` 的忽略规则。
 
 ## [0.1.0] - 2026-06-28
 

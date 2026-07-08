@@ -27,7 +27,7 @@ from typing import Any
 import requests
 
 from ..config import MidsceneConfig
-from ..exceptions import MidsceneNodeServiceError, MidsceneRPCError
+from ..exceptions import MidsceneConfigError, MidsceneNodeServiceError, MidsceneRPCError
 from . import runtime
 from .runtime import ServiceSpec
 
@@ -50,14 +50,25 @@ class NodeServiceManager:
     def get(cls, spec: ServiceSpec, config: MidsceneConfig) -> NodeServiceManager:
         """返回该 spec 对应的管理器（不存在则创建）。
 
-        注意：仅 **首个** 调用的 ``config`` 生效。后续不同 config 会被忽略，
-        因为 Node 进程（含 API Key 等环境变量）已在运行。需要更换配置请重启进程。
+        同一平台在进程内复用同一 Node 子进程（环境变量在启动时注入）。
+        若已存在管理器且再次传入的 ``config`` 与首次不一致，则抛出
+        :class:`~midscene.MidsceneConfigError`，避免静默使用错误的 API Key。
+        更换配置请先 ``NodeServiceManager.reset(spec.name)`` 或重启 Python 进程。
         """
         with cls._registry_lock:
             inst = cls._instances.get(spec.name)
             if inst is None:
                 inst = cls(spec, config)
                 cls._instances[spec.name] = inst
+                return inst
+            if inst._config != config:
+                raise MidsceneConfigError(
+                    f"NodeServiceManager for {spec.name!r} is already running with a "
+                    f"different MidsceneConfig. The Node process was started with the "
+                    f"first config (API key / model env are fixed at launch). "
+                    f"Call NodeServiceManager.reset({spec.name!r}) before switching "
+                    f"config, or restart the Python process."
+                )
             return inst
 
     @classmethod
