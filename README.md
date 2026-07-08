@@ -76,7 +76,7 @@ pip install midscene
 | Python | 3.9 及以上 |
 | ADB | 已安装并在 PATH 中（`adb devices` 能看到目标设备） |
 | AI API | 支持 OpenAI 兼容接口的视觉模型（如 qwen-vl-max、GPT-4o） |
-| Node.js | **无需安装**，wheel 内已内置 |
+| Node.js | **无需预装**；首次使用自动下载到 `~/.midscene/node_runtime/`（wheel 不内置 Node） |
 
 ---
 
@@ -84,7 +84,7 @@ pip install midscene
 
 ### 1. 配置 AI 模型
 
-推荐使用 `.env` 文件（存放项目根目录，自动加载，无需 `export`）：
+推荐使用 `.env` 文件（存放项目根目录，自动加载，无需 `export`；请勿将含密钥的 `.env` 提交到版本库）：
 
 ```ini
 # .env
@@ -93,6 +93,8 @@ MIDSCENE_MODEL_API_KEY=ark-your-api-key
 MIDSCENE_MODEL_NAME=doubao-seed-1-6-vision-250815
 MIDSCENE_MODEL_FAMILY=doubao-seed
 ```
+
+> **首次使用**：还会自动下载 Node.js / npm 到 `~/.midscene/node_runtime/`（需访问 nodejs.org；与系统是否已安装 Node 无关）。
 
 ### 2. 编写测试
 
@@ -435,7 +437,8 @@ except MidsceneRPCError as e:
 |------|---------|
 | `AssertionError` | `ai_assert()` 条件不满足 |
 | `MidsceneRPCError` | Node.js 侧业务错误（ADB 断开、元素找不到等） |
-| `MidsceneSetupError` | Node 二进制缺失、npm install 失败、环境变量未配置 |
+| `MidsceneConfigError` | 必填配置缺失，或同一平台复用 Node 服务时传入了不同的 `MidsceneConfig` |
+| `MidsceneSetupError` | Node 二进制缺失、npm install 失败等初始化问题 |
 | `MidsceneNodeServiceError` | Node.js 服务启动失败或意外退出 |
 | `MidsceneError` | 使用已 `destroy()` 的 Agent |
 

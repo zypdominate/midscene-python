@@ -27,3 +27,8 @@ venv/
 .vscode/
 .idea/
 .cursor/
+
+# 本地密钥与环境文件（勿提交 API Key）
+.env
+.env.*
+!.env.example

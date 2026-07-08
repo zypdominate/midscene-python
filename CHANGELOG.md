@@ -5,7 +5,14 @@
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-07-08
+## [0.1.2] - 2026-07-08
+
+### 修复
+
+- **`NodeServiceManager.get` 配置冲突**：同一平台已缓存的管理器若再次传入不同 `MidsceneConfig`，不再静默忽略，改为抛出 `MidsceneConfigError`（需 `NodeServiceManager.reset(...)` 或重启进程后才能换 Key）。
+- README：纠正「Node.js 已内置于 wheel」的表述；补充 `.gitignore` 对 `.env` / `.env.*` 的忽略规则。
+
+## [0.1.1] - 2026-07-07
 
 ### 新增
 
