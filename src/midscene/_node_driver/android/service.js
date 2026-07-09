@@ -89,6 +89,30 @@ function cleanOptions(options) {
     return cleaned;
 }
 
+/** 从 RPC params 提取 Midscene instant action 可选参数 */
+function extractInstantOptions(params) {
+    return cleanOptions({
+        deepLocate: params.deepLocate,
+        xpath: params.xpath,
+        cacheable: params.cacheable,
+    });
+}
+
+async function invokeInstant(sessionId, method, locate, params) {
+    const options = extractInstantOptions(params);
+    const agent = getSession(sessionId).agent;
+    const fn = agent[method];
+    if (!fn) {
+        throw new Error(`${method} is not supported by this agent`);
+    }
+    if (Object.keys(options).length > 0) {
+        await fn.call(agent, locate, options);
+    } else {
+        await fn.call(agent, locate);
+    }
+    return {ok: true};
+}
+
 function parseAdbDevices(stdout) {
     return stdout
         .split(/\r?\n/)
@@ -194,66 +218,91 @@ const handlers = {
 
     /**
      * agent.aiTap() - 点击
-     * params: { sessionId, locate }
+     * params: { sessionId, locate, deepLocate?, xpath?, cacheable? }
      */
-    async aiTap({sessionId, locate}) {
-        await getSession(sessionId).agent.aiTap(locate);
-        return {ok: true};
+    async aiTap(params) {
+        const {sessionId, locate} = params;
+        return invokeInstant(sessionId, 'aiTap', locate, params);
     },
 
     /**
      * agent.aiInput() - 输入文本
-     * params: { sessionId, locate, value }
+     * params: { sessionId, locate, value, deepLocate?, xpath?, cacheable? }
      */
-    async aiInput({sessionId, locate, value}) {
-        await getSession(sessionId).agent.aiInput(locate, {value});
+    async aiInput(params) {
+        const {sessionId, locate, value} = params;
+        const payload = cleanOptions({value, ...extractInstantOptions(params)});
+        await getSession(sessionId).agent.aiInput(locate, payload);
         return {ok: true};
     },
 
     /**
      * agent.aiClearInput() - 清空输入框
-     * params: { sessionId, locate }
+     * params: { sessionId, locate, deepLocate?, xpath?, cacheable? }
      */
-    async aiClearInput({sessionId, locate}) {
-        await getSession(sessionId).agent.aiClearInput(locate);
-        return {ok: true};
+    async aiClearInput(params) {
+        const {sessionId, locate} = params;
+        return invokeInstant(sessionId, 'aiClearInput', locate, params);
     },
 
     /**
      * agent.aiScroll() - 滚动
-     *     * params: { sessionId, locate, direction, scrollType?, distance? }
+     * params: { sessionId, locate, direction, scrollType?, distance?, deepLocate?, xpath?, cacheable? }
      */
-    async aiScroll({sessionId, locate, direction, scrollType, distance}) {
-        const options = cleanOptions({scrollType, distance});
-        if (direction) {
-            options.direction = direction;
-        }
+    async aiScroll(params) {
+        const {sessionId, locate, direction, scrollType, distance} = params;
+        const options = cleanOptions({
+            scrollType,
+            distance,
+            direction,
+            ...extractInstantOptions(params),
+        });
         await getSession(sessionId).agent.aiScroll(locate, options);
         return {ok: true};
     },
 
-    async aiPinch({sessionId, locate, ...rest}) {
-        const options = cleanOptions(rest);
+    async aiPinch(params) {
+        const {sessionId, locate, direction, distance, duration} = params;
+        const options = cleanOptions({
+            direction,
+            distance,
+            duration,
+            ...extractInstantOptions(params),
+        });
         await getSession(sessionId).agent.aiPinch(locate, options);
         return {ok: true};
     },
 
-    async aiLongPress({sessionId, locate, duration}) {
-        const options = duration === undefined ? undefined : {duration};
-        await getSession(sessionId).agent.aiLongPress(locate, options);
-        return {ok: true};
-    },
-
-    async aiDoubleClick({sessionId, locate}) {
-        await getSession(sessionId).agent.aiDoubleClick(locate);
-        return {ok: true};
-    },
-
-    async aiKeyboardPress({sessionId, locate, keyName}) {
-        if (locate === undefined || locate === null) {
-            await getSession(sessionId).agent.aiKeyboardPress(keyName);
+    async aiLongPress(params) {
+        const {sessionId, locate, duration} = params;
+        const options = cleanOptions({duration, ...extractInstantOptions(params)});
+        const agent = getSession(sessionId).agent;
+        if (Object.keys(options).length > 0) {
+            await agent.aiLongPress(locate, options);
         } else {
-            await getSession(sessionId).agent.aiKeyboardPress(locate, {keyName});
+            await agent.aiLongPress(locate);
+        }
+        return {ok: true};
+    },
+
+    async aiDoubleClick(params) {
+        const {sessionId, locate} = params;
+        return invokeInstant(sessionId, 'aiDoubleClick', locate, params);
+    },
+
+    async aiKeyboardPress(params) {
+        const {sessionId, locate, keyName} = params;
+        const instant = extractInstantOptions(params);
+        const agent = getSession(sessionId).agent;
+        if (locate === undefined || locate === null) {
+            if (Object.keys(instant).length > 0) {
+                await agent.aiKeyboardPress(keyName, instant);
+            } else {
+                await agent.aiKeyboardPress(keyName);
+            }
+        } else {
+            const payload = cleanOptions({keyName, ...instant});
+            await agent.aiKeyboardPress(locate, payload);
         }
         return {ok: true};
     },
