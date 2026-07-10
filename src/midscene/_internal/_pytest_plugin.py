@@ -6,10 +6,10 @@ midscene pytest 插件
 
 提供：
 
-1. ``midscene_agent`` fixture（Android）：开箱即用的 :class:`MidsceneAndroidAgent`，
-   设备 ID 与 AI 配置从 CLI 参数或环境变量自动读取。
-2. ``midscene_web_agent`` fixture（Web）：开箱即用的 :class:`MidsceneWebAgent`
-   （默认 Puppeteer 无头）。
+1. ``midscene_android_agent`` fixture（Android）：开箱即用的
+   :class:`~midscene.MidsceneAndroidAgent`；``midscene_agent`` 为其兼容别名。
+2. ``midscene_web_agent`` fixture（Web）：开箱即用的
+   :class:`~midscene.MidsceneWebAgent`（默认 Puppeteer 无头）。
 3. 失败自动截图 / 报告：使用上述任一 fixture 的测试用例失败时，插件会自动抓取
    截图并把截图/报告路径附加到 pytest 报告的 sections（复用 ``_pytest_support``）。
 """
@@ -40,7 +40,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         metavar="DEVICE_ID",
         help=(
-            "midscene_agent fixture 使用的 Android 设备 ID。"
+            "midscene_android_agent / midscene_agent fixture 使用的 Android 设备 ID。"
             "优先级高于 MIDSCENE_DEVICE_ID / ANDROID_DEVICE_ID 环境变量。"
         ),
     )
@@ -83,11 +83,11 @@ def pytest_runtest_makereport(
     return rep
 
 
-# ── midscene_agent fixture（Android）─────────────────────────────────────────
+# ── midscene_android_agent fixture（Android）─────────────────────────────────
 
 
 @pytest.fixture
-def midscene_agent(
+def midscene_android_agent(
         request: pytest.FixtureRequest,
 ) -> Generator[MidsceneAndroidAgent, None, None]:
     """
@@ -122,6 +122,10 @@ def midscene_agent(
     yield agent
 
     agent.destroy()
+
+
+#: 兼容旧名；推荐使用 ``midscene_android_agent``（与 ``midscene_web_agent`` 对称）。
+midscene_agent = midscene_android_agent
 
 
 # ── midscene_web_agent fixture（Web）─────────────────────────────────────────

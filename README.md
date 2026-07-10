@@ -14,8 +14,8 @@
 | 模块 | 能力 | 入口 |
 |------|------|------|
 | `agent_android` | Android 自动化（ADB + `@midscene/android`） | `from midscene import MidsceneAndroidAgent` |
-| `agent_web` / `drivers` | 网页自动化（Puppeteer + `@midscene/web`，预留 Playwright/Bridge） | `from midscene import MidsceneWebAgent` |
-| 共享底层 | 配置、异常、Node 运行时桥接、RPC 服务管理、`BaseAgent` | `from midscene import MidsceneConfig, BaseAgent` |
+| `agent_web` / `drivers` | 网页自动化（Puppeteer + `@midscene/web`） | `from midscene import MidsceneWebAgent, PuppeteerDriver` |
+| 共享 | 配置与异常 | `from midscene import MidsceneConfig, MidsceneError` |
 
 > 本 README 以 Android 为主线说明；网页用法见 [网页自动化](#网页自动化)。
 
@@ -167,15 +167,19 @@ agent = MidsceneWebAgent(
 agent = MidsceneWebAgent(driver=PuppeteerDriver(cdp_endpoint="http://127.0.0.1:9222"))
 ```
 
-网页专有方法：`goto` / `back` / `forward` / `reload` / `current_url` / `current_title`、多标签（`new_tab` / `list_tabs` / `switch_tab` / `close_tab`）、`set_viewport`、`wait_for_selector` / `wait_for_navigation`、`run_script`、`ai_hover` / `ai_right_click`，以及全部跨平台 `ai_*` 方法。`PlaywrightDriver` / `BridgeDriver` 为占位，后续接入。
+网页专有方法：`goto` / `back` / `forward` / `reload` / `current_url` / `current_title`、多标签（`new_tab` / `list_tabs` / `switch_tab` / `close_tab`）、`set_viewport`、`wait_for_selector` / `wait_for_navigation`、`run_script`、`ai_hover` / `ai_right_click`，以及全部跨平台 `ai_*` 方法。`PlaywrightDriver` / `BridgeDriver` 仍为占位（`from midscene.drivers import ...`，构造即 `NotImplementedError`）。
 
 ---
 
 ## pytest 插件
 
-安装 `midscene` 后，pytest 会**自动加载**内置插件，无需额外配置。提供 `midscene_agent`（Android）与 `midscene_web_agent`（Web）两个 fixture。
+安装 `midscene` 后，pytest 会**自动加载**内置插件，无需额外配置。提供：
 
-### 内置 fixture：`midscene_agent`
+- `midscene_android_agent`（Android，推荐）
+- `midscene_agent`（同上，兼容旧名）
+- `midscene_web_agent`（Web）
+
+### 内置 fixture：`midscene_android_agent`
 
 无需在 `conftest.py` 中自行声明 fixture，直接在测试函数参数中使用即可：
 
@@ -184,11 +188,11 @@ agent = MidsceneWebAgent(driver=PuppeteerDriver(cdp_endpoint="http://127.0.0.1:9
 import pytest
 
 @pytest.mark.device
-def test_login(midscene_agent):
-    midscene_agent.ai_action("点击登录按钮")
-    midscene_agent.ai_input("用户名", "testuser")
-    midscene_agent.ai_input("密码", "Test@123456")
-    midscene_agent.ai_assert("登录成功，显示用户首页")
+def test_login(midscene_android_agent):
+    midscene_android_agent.ai_action("点击登录按钮")
+    midscene_android_agent.ai_input("用户名", "testuser")
+    midscene_android_agent.ai_input("密码", "Test@123456")
+    midscene_android_agent.ai_assert("登录成功，显示用户首页")
 ```
 
 设备 ID 解析顺序：
@@ -202,7 +206,7 @@ def test_login(midscene_agent):
 
 ### 失败自动截图与报告
 
-使用 `midscene_agent` 的测试用例失败时，插件会自动：
+使用 `midscene_android_agent` / `midscene_web_agent` 的测试用例失败时，插件会自动：
 
 1. 调用 `get_screenshot()` 将当前屏幕保存为 PNG。
 2. 调用 `get_report_file()` 获取 Midscene HTML 报告路径。
@@ -226,7 +230,7 @@ pytest --midscene-artifact-dir /tmp/ci_artifacts tests/ -m device
 
 | 选项 | 默认值 | 说明 |
 |------|--------|------|
-| `--midscene-device` | 自动检测 | `midscene_agent` 使用的 Android 设备 ID |
+| `--midscene-device` | 自动检测 | `midscene_android_agent` 使用的 Android 设备 ID |
 | `--midscene-url` | 无 | `midscene_web_agent` 的起始页面 URL（或 `MIDSCENE_WEB_URL`） |
 | `--midscene-headed` | 关闭 | `midscene_web_agent` 以有头模式启动浏览器 |
 | `--midscene-artifact-dir` | `midscene_artifacts/` | 失败截图与报告的保存目录 |
@@ -300,7 +304,7 @@ agent.destroy()        # 释放 session，进程退出时自动调用
 agent.is_closed()      # 返回 True/False
 ```
 
-> **弃用说明**：`MidsceneAgent` 已更名为 `MidsceneAndroidAgent`（与 `MidsceneWebAgent` 对称）。旧名仍可 `from midscene import MidsceneAgent` 导入，但实例化时会触发 `DeprecationWarning`，将在后续版本移除。
+> **弃用说明**：`MidsceneAgent` 已更名为 `MidsceneAndroidAgent`（与 `MidsceneWebAgent` 对称）。旧名仍可 `from midscene import MidsceneAgent` 导入，但实例化时会触发 `DeprecationWarning`，**计划在 0.3.0 移除**。
 
 ### Auto Planning
 
@@ -500,7 +504,7 @@ src/midscene/
 │   ├── runtime.py         # ServiceSpec + 按平台参数化的 npm install / 缓存
 │   ├── node_service.py    # NodeServiceManager（按 spec 名称多实例）
 │   ├── base_agent.py      # BaseAgent（跨平台 ai_* 方法 + RPC）
-│   ├── _pytest_plugin.py  # midscene_agent / midscene_web_agent fixture + pytest11 入口
+│   ├── _pytest_plugin.py  # midscene_android_agent / midscene_web_agent fixture + pytest11 入口
 │   └── _pytest_support.py # pytest 插件共享逻辑（失败截图/报告）
 └── _node_driver/
     ├── android/             # package.json(@midscene/android) + service.js

@@ -2,7 +2,7 @@
 pytest 插件共享支持（platform-agnostic）
 
 android / web 各自的 pytest 插件复用这里的失败截图 / 报告采集逻辑，
-仅需在各包内提供 CLI 选项、``midscene_agent`` / ``midscene_web_agent`` fixture
+仅需在各包内提供 CLI 选项、``midscene_android_agent`` / ``midscene_web_agent`` fixture
 以及一个调用 :func:`capture_on_failure` 的 ``pytest_runtest_makereport`` hook。
 
 为避免 midscene-core 强依赖 pytest，本模块不在顶层 import pytest，

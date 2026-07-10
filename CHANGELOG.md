@@ -3,7 +3,16 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，
 并采用 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.1.3] - 2026-07-11
+
+### 变更
+
+- **公开 API 收窄**：顶层 ``__all__`` 仅保留 Agent / Config / 异常 / `PuppeteerDriver` / `WebDriver`；`BaseAgent`、`NodeServiceManager`、`ServiceSpec`、占位 Driver 等请从子模块导入（内部实现，可能变动）。
+- **pytest fixture 对称命名**：新增推荐名 `midscene_android_agent`；`midscene_agent` 保留为兼容别名。
+- **占位 Driver**：`PlaywrightDriver` / `BridgeDriver` 构造时即抛出 `NotImplementedError`（不再从顶层 `__all__` 导出）。
+- **弃用时间表**：`MidsceneAgent` 别名计划在 **0.3.0** 移除。
+- **Android instant options**：`service.js` 的 instant action handler 现透传 `deepLocate` / `xpath` / `cacheable`，与 Web 及 `BaseAgent._pack_instant_options` 对齐。
+- **贡献与工具文档**：更新 `CONTRIBUTING.md`；新增 `RELEASE_GUIDE.md`；修复 `tools/fetch_node_binaries.py`（改用 `midscene._internal.node_bootstrap`，下载到 `~/.midscene/node_runtime/`）。
 
 ## [0.1.2] - 2026-07-08
 
@@ -22,11 +31,6 @@
 
 - **Node 服务源码目录**：`_node_driver/android/service`、`_node_driver/web/service` 上移至 `_node_driver/android`、`_node_driver/web`（`package.json` + `service.js` 与平台目录同级）。
 - **Android 入口重命名（破坏性）**：`MidsceneAgent` 更名为 **`MidsceneAndroidAgent`**，与 `MidsceneWebAgent` 对称。旧名 `MidsceneAgent` 仍可作为弃用别名导入，实例化时会发出 `DeprecationWarning`。
-
-### 修复
-
-- **`NodeServiceManager.get` 配置冲突**：同一平台已缓存的管理器若再次传入不同 `MidsceneConfig`，不再静默忽略，改为抛出 `MidsceneConfigError`（需 `NodeServiceManager.reset(...)` 或重启进程后才能换 Key）。
-- README：纠正「Node.js 已内置于 wheel」的表述；补充 `.gitignore` 对 `.env` / `.env.*` 的忽略规则。
 
 ## [0.1.0] - 2026-06-28
 

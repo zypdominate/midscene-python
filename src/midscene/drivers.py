@@ -78,11 +78,19 @@ class PuppeteerDriver(WebDriver):
 
 @dataclass
 class PlaywrightDriver(WebDriver):
-    """Playwright 驱动（占位，service.js 分支暂未实现）。"""
+    """Playwright 驱动（占位，尚未实现）。
+
+    请从 ``midscene.drivers`` 导入；构造时即抛出 ``NotImplementedError``。
+    """
 
     headless: bool = True
 
     driver_name = "playwright"
+
+    def __post_init__(self) -> None:
+        raise NotImplementedError(
+            "PlaywrightDriver is not implemented yet. Use PuppeteerDriver instead."
+        )
 
     def to_create_params(self) -> dict[str, Any]:
         return {"driver": self.driver_name, "headless": self.headless}
@@ -90,9 +98,17 @@ class PlaywrightDriver(WebDriver):
 
 @dataclass
 class BridgeDriver(WebDriver):
-    """Bridge 模式驱动（Chrome 扩展，占位，service.js 分支暂未实现）。"""
+    """Bridge 模式驱动（Chrome 扩展，占位，尚未实现）。
+
+    请从 ``midscene.drivers`` 导入；构造时即抛出 ``NotImplementedError``。
+    """
 
     driver_name = "bridge"
+
+    def __post_init__(self) -> None:
+        raise NotImplementedError(
+            "BridgeDriver is not implemented yet. Use PuppeteerDriver instead."
+        )
 
     def to_create_params(self) -> dict[str, Any]:
         return {"driver": self.driver_name}
