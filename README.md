@@ -170,7 +170,9 @@ agent = MidsceneWebAgent(
 agent = MidsceneWebAgent(driver=PuppeteerDriver(cdp_endpoint="http://127.0.0.1:9222"))
 ```
 
-网页专有方法：`goto` / `back` / `forward` / `reload` / `current_url` / `current_title`、多标签（`new_tab` / `list_tabs` / `switch_tab` / `close_tab`）、`set_viewport`、`wait_for_selector` / `wait_for_navigation`、`run_script`、`ai_hover` / `ai_right_click`，以及全部跨平台 `ai_*` 方法。`PlaywrightDriver` / `BridgeDriver` 仍为占位（`from midscene.drivers import ...`，构造即 `NotImplementedError`）。
+网页专有方法：`goto` / `back` / `forward` / `reload` / `current_url` / `current_title`、多标签（`new_tab` / `list_tabs` / `switch_tab` / `close_tab`）、`set_viewport`、`wait_for_selector` / `wait_for_navigation`、`run_script`、Cookie（`set_cookies` / `get_cookies` / `clear_cookies`）、`set_input_files`、`get_screenshot(full_page=...)`、`ai_hover` / `ai_right_click`，以及全部跨平台 `ai_*` 方法。`PlaywrightDriver` / `BridgeDriver` 仍为占位（`from midscene.drivers import ...`，构造即 `NotImplementedError`）。
+
+`PuppeteerDriver` 可用 `dialog_action="accept"|"dismiss"` 配置原生对话框处理（默认 accept）。
 
 ---
 

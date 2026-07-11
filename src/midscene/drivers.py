@@ -43,6 +43,8 @@ class PuppeteerDriver(WebDriver):
         force_same_tab_navigation: 传给 ``PuppeteerAgent``，限制链接在当前标签打开。
         enable_touch_events_in_action_space: 启用触摸手势 action space（H5 场景）。
         wait_for_network_idle_timeout: ``PuppeteerAgent`` 网络空闲等待超时（毫秒）。
+        dialog_action: 原生 ``alert`` / ``confirm`` / ``prompt`` 的处理方式，
+            ``"accept"``（默认）或 ``"dismiss"``。
     """
 
     headless: bool = True
@@ -56,6 +58,7 @@ class PuppeteerDriver(WebDriver):
     force_same_tab_navigation: bool | None = None
     enable_touch_events_in_action_space: bool | None = None
     wait_for_network_idle_timeout: int | None = None
+    dialog_action: str | None = None
 
     driver_name = "puppeteer"
 
@@ -73,6 +76,7 @@ class PuppeteerDriver(WebDriver):
             "forceSameTabNavigation": self.force_same_tab_navigation,
             "enableTouchEventsInActionSpace": self.enable_touch_events_in_action_space,
             "waitForNetworkIdleTimeout": self.wait_for_network_idle_timeout,
+            "dialogAction": self.dialog_action,
         })
 
 

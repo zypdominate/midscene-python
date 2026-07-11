@@ -100,11 +100,15 @@ function createPuppeteerAgent(page, session) {
         : new PuppeteerAgent(page);
 }
 
-/** 自动接受 alert/confirm/prompt，避免阻塞 Puppeteer 后续操作 */
-function attachDialogHandler(page) {
+/** 处理原生 alert/confirm/prompt，避免阻塞 Puppeteer 后续操作 */
+function attachDialogHandler(page, action = 'accept') {
     page.on('dialog', async (dialog) => {
-        log(`Auto-accept dialog: type=${dialog.type()}, message=${dialog.message()}`);
-        await dialog.accept();
+        log(`Auto-${action} dialog: type=${dialog.type()}, message=${dialog.message()}`);
+        if (action === 'dismiss') {
+            await dialog.dismiss();
+        } else {
+            await dialog.accept();
+        }
     });
 }
 
@@ -142,6 +146,7 @@ async function createPuppeteerSession(params) {
         forceSameTabNavigation,
         enableTouchEventsInActionSpace,
         waitForNetworkIdleTimeout,
+        dialogAction,
     } = params;
 
     let browser;
@@ -162,7 +167,8 @@ async function createPuppeteerSession(params) {
 
     const pages = await browser.pages();
     const page = pages.length > 0 ? pages[0] : await browser.newPage();
-    attachDialogHandler(page);
+    const resolvedDialogAction = dialogAction === 'dismiss' ? 'dismiss' : 'accept';
+    attachDialogHandler(page, resolvedDialogAction);
 
     if (viewport) {
         await page.setViewport(viewport);
@@ -186,6 +192,7 @@ async function createPuppeteerSession(params) {
         forceSameTabNavigation,
         enableTouchEventsInActionSpace,
         waitForNetworkIdleTimeout,
+        dialogAction: resolvedDialogAction,
     };
     session.agent = createPuppeteerAgent(page, session);
     return session;
@@ -408,7 +415,7 @@ const handlers = {
     async newTab({sessionId, url}) {
         const session = getSession(sessionId);
         const page = await session.browser.newPage();
-        attachDialogHandler(page);
+        attachDialogHandler(page, session.dialogAction || 'accept');
         if (url) {
             await page.goto(url, {waitUntil: 'networkidle0'});
         }
