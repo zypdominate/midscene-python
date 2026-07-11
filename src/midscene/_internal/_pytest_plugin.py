@@ -2,7 +2,8 @@
 midscene pytest 插件
 ====================
 
-通过 pip 安装 midscene 后，pytest 会自动加载本插件，无需任何配置。
+安装 ``midscene[pytest]``（或开发依赖 ``midscene[dev]``）后，pytest 会通过
+``pytest11`` entry-point 自动加载本插件，无需额外配置。
 
 提供：
 
@@ -12,6 +13,8 @@ midscene pytest 插件
    :class:`~midscene.MidsceneWebAgent`（默认 Puppeteer 无头）。
 3. 失败自动截图 / 报告：使用上述任一 fixture 的测试用例失败时，插件会自动抓取
    截图并把截图/报告路径附加到 pytest 报告的 sections（复用 ``_pytest_support``）。
+
+本模块仅由 pytest 加载；核心自动化 API（``MidsceneAndroidAgent`` 等）不依赖 pytest。
 """
 
 from __future__ import annotations

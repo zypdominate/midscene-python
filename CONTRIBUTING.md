@@ -8,13 +8,16 @@
 git clone https://github.com/zypdominate/midscene-python.git
 cd midscene-python
 
-# 以可编辑方式安装（含 ruff / mypy / build 等开发工具）
+# 以可编辑方式安装（含 pytest / ruff / mypy / build 等）
 pip install -e ".[dev]"
 ```
 
 首次运行测试会自动从 nodejs.org 下载 Node 运行时到 `~/.midscene/node_runtime/`，
 并按需对使用的平台执行 `npm install`（Android：`@midscene/android`；Web：`@midscene/web` + puppeteer）。
 需要联网，约 1～2 分钟。
+
+仅使用库、不跑测试时：`pip install midscene` 即可（不含 pytest）。
+需要内置 fixture 时：`pip install midscene[pytest]`。
 
 可选：提前下载 Node 运行时（与正式运行共用同一缓存目录）：
 

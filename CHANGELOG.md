@@ -3,6 +3,12 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，
 并采用 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.4] - 2026-07-11
+
+### 变更
+
+- **pytest 改为可选依赖**：核心包不再强制安装 `pytest`；使用内置 fixture 时请 `pip install midscene[pytest]`。开发安装 `pip install -e ".[dev]"` 仍包含 pytest。
+
 ## [0.1.3] - 2026-07-11
 
 ### 变更

@@ -65,6 +65,9 @@ midscene（共享底层）
 
 ```bash
 pip install midscene
+
+# 若要使用内置 pytest fixture（midscene_android_agent / midscene_web_agent）
+pip install midscene[pytest]
 ```
 
 > **首次使用**：会按需自动执行 `npm install`（Android 用 `@midscene/android`，Web 用 `@midscene/web` + puppeteer），需要访问 npm registry。只有实际使用的平台才会触发对应安装。
@@ -173,7 +176,13 @@ agent = MidsceneWebAgent(driver=PuppeteerDriver(cdp_endpoint="http://127.0.0.1:9
 
 ## pytest 插件
 
-安装 `midscene` 后，pytest 会**自动加载**内置插件，无需额外配置。提供：
+核心自动化不依赖 pytest。若要使用内置 fixture，请安装可选依赖：
+
+```bash
+pip install midscene[pytest]
+```
+
+安装后 pytest 会通过 entry-point **自动加载**本插件，无需额外配置。提供：
 
 - `midscene_android_agent`（Android，推荐）
 - `midscene_agent`（同上，兼容旧名）
@@ -456,11 +465,13 @@ except MidsceneRPCError as e:
 git clone https://github.com/zypdominate/midscene-python
 cd midscene_python
 
-# 以可编辑方式安装（含开发工具）
+# 以可编辑方式安装（含 pytest 与开发工具）
 pip install -e ".[dev]"
 
 # 首次运行测试会自动下载 Node 到 ~/.midscene/node_runtime/
 ```
+
+仅使用库：`pip install midscene`。需要内置 pytest fixture：`pip install midscene[pytest]`。
 
 根目录 `pyproject.toml` 同时承载打包元数据与 ruff / pytest / mypy 配置，并把 `src` 加入 `pythonpath`，因此在根目录直接执行 `pytest` / `ruff check .` / `mypy` 即可。
 

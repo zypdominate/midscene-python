@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "midscene"
-version = "0.1.2"
+version = "0.1.4"
 description = "AI-powered Android & web UI automation via Midscene.js, bridged into Python"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -26,11 +26,16 @@ classifiers = [
 dependencies = [
     "python-dotenv>=1.2.1",
     "requests>=2.28",
-    "pytest>=8.4.2",
 ]
 
 [project.optional-dependencies]
+# 使用内置 pytest fixture（midscene_android_agent / midscene_web_agent）时安装：
+#   pip install midscene[pytest]
+pytest = [
+    "pytest>=8.4.2",
+]
 dev = [
+    "pytest>=8.4.2",
     "build",
     "twine",
     "ruff",
