@@ -492,6 +492,47 @@ const handlers = {
         return {result};
     },
 
+    async setCookies({sessionId, cookies}) {
+        if (!Array.isArray(cookies) || cookies.length === 0) {
+            throw new Error('setCookies requires a non-empty cookies array');
+        }
+        await getSession(sessionId).page.setCookie(...cookies);
+        return {ok: true};
+    },
+
+    async getCookies({sessionId, urls}) {
+        const page = getSession(sessionId).page;
+        const cookies = urls && urls.length > 0
+            ? await page.cookies(...urls)
+            : await page.cookies();
+        return {cookies};
+    },
+
+    async clearCookies({sessionId}) {
+        const page = getSession(sessionId).page;
+        const cookies = await page.cookies();
+        if (cookies.length > 0) {
+            await page.deleteCookie(...cookies);
+        }
+        return {ok: true};
+    },
+
+    async setInputFiles({sessionId, selector, paths}) {
+        if (!selector) {
+            throw new Error('setInputFiles requires selector');
+        }
+        if (!Array.isArray(paths) || paths.length === 0) {
+            throw new Error('setInputFiles requires a non-empty paths array');
+        }
+        const page = getSession(sessionId).page;
+        const element = await page.$(selector);
+        if (!element) {
+            throw new Error(`No element matching selector: ${selector}`);
+        }
+        await element.uploadFile(...paths);
+        return {ok: true};
+    },
+
     async closeTab({sessionId, index}) {
         const session = getSession(sessionId);
         const pages = await session.browser.pages();
@@ -517,8 +558,11 @@ const handlers = {
 
     // ── Shared helpers ────────────────────────────────────────────────────────────
 
-    async getScreenshot({sessionId}) {
-        const base64 = await getSession(sessionId).page.screenshot({encoding: 'base64'});
+    async getScreenshot({sessionId, fullPage}) {
+        const base64 = await getSession(sessionId).page.screenshot({
+            encoding: 'base64',
+            fullPage: Boolean(fullPage),
+        });
         return {screenshot: base64};
     },
 

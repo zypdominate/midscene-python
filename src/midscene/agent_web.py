@@ -126,6 +126,43 @@ class MidsceneWebAgent(BaseAgent):
         """
         return self._rpc("runScript", script=js).get("result")
 
+    # ── Cookie / 上传 ─────────────────────────────────────────────────────────────
+
+    def set_cookies(self, cookies: list[dict[str, Any]]) -> None:
+        """设置 Cookie（Puppeteer ``page.setCookie`` 格式）。
+
+        每项至少包含 ``name`` / ``value``；跨域场景通常还需 ``domain`` / ``path``。
+        """
+        if not cookies:
+            raise MidsceneError("set_cookies 需要非空 cookies 列表")
+        self._rpc("setCookies", cookies=cookies)
+
+    def get_cookies(self, urls: list[str] | None = None) -> list[dict[str, Any]]:
+        """读取 Cookie；可选按 URL 过滤。"""
+        return self._rpc("getCookies", urls=urls).get("cookies", [])
+
+    def clear_cookies(self) -> None:
+        """清除当前页面上下文中的全部 Cookie。"""
+        self._rpc("clearCookies")
+
+    def set_input_files(
+            self,
+            selector: str,
+            paths: str | Path | list[str | Path],
+    ) -> None:
+        """向 ``input[type=file]`` 设置本地文件路径（CSS ``selector``）。"""
+        if isinstance(paths, (str, Path)):
+            path_list = [paths]
+        else:
+            path_list = list(paths)
+        if not path_list:
+            raise MidsceneError("set_input_files 需要至少一个文件路径")
+        resolved = [str(Path(p).resolve()) for p in path_list]
+        for path in resolved:
+            if not Path(path).is_file():
+                raise MidsceneError(f"文件不存在: {path}")
+        self._rpc("setInputFiles", selector=selector, paths=resolved)
+
     # ── 多标签管理 ────────────────────────────────────────────────────────────────
 
     def new_tab(self, url: str | None = None) -> None:

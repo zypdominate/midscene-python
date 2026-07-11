@@ -5,6 +5,10 @@
 
 ## [0.1.4] - 2026-07-11
 
+### 新增
+
+- **Web 工程能力（迭代 B）**：`set_cookies` / `get_cookies` / `clear_cookies`；`set_input_files(selector, paths)`；`BaseAgent.get_screenshot(full_page=True)`（Web 整页截图，Android 忽略该参数）；`PuppeteerDriver(dialog_action="accept"|"dismiss")` 配置原生对话框处理。
+
 ### 变更
 
 - **pytest 改为可选依赖**：核心包不再强制安装 `pytest`；使用内置 fixture 时请 `pip install midscene[pytest]`。开发安装 `pip install -e ".[dev]"` 仍包含 pytest。
@@ -184,17 +188,3 @@
 - 简化配置类与 Node.js 服务 Android 设备管理逻辑。
 - Node.js 服务管理模块结构重构（`node_service.py`、`runtime.py`）。
 - 优化 Agent 会话管理与错误处理。
-
-### 文档
-
-- 初始 README 与项目说明。
-
-[0.1.0]: https://github.com/zypdominate/midscene-python/compare/v0.0.4...v0.1.0
-
-[0.0.4]: https://github.com/zypdominate/midscene-python/compare/v0.0.3...v0.0.4
-
-[0.0.3]: https://github.com/zypdominate/midscene-python/releases/tag/v0.0.3
-
-[0.0.2]: https://github.com/zypdominate/midscene-python/compare/v0.0.1...v0.0.2
-
-[0.0.1]: https://github.com/zypdominate/midscene-python/releases/tag/v0.0.1

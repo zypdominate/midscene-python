@@ -211,9 +211,13 @@ class BaseAgent:
 
     # ── Shared helpers ───────────────────────────────────────────────────────────
 
-    def get_screenshot(self) -> str:
-        """获取当前界面的 base64 截图。"""
-        return self._rpc("getScreenshot").get("screenshot", "")
+    def get_screenshot(self, *, full_page: bool = False) -> str:
+        """获取当前界面的 base64 截图。
+
+        Args:
+            full_page: 仅 Web 有效；为 True 时截取整页，Android 会忽略该参数。
+        """
+        return self._rpc("getScreenshot", fullPage=full_page).get("screenshot", "")
 
     def set_ai_act_context(self, ai_action_context: str) -> None:
         """设置后续 AI 操作的上下文。"""

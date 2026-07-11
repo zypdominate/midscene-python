@@ -29,17 +29,20 @@ midscene-web 测试
 
 from __future__ import annotations
 
+import base64
+import tempfile
 import threading
 import time
 import uuid
 from collections.abc import Generator
+from pathlib import Path
 
 import pytest
 import requests
-
 from midscene import MidsceneConfig, MidsceneWebAgent, PuppeteerDriver
 from midscene._internal.node_service import NodeServiceManager
 from midscene.agent_web import WEB_SERVICE_SPEC
+from midscene.exceptions import MidsceneError
 
 web_mark = pytest.mark.web
 
@@ -57,6 +60,7 @@ EXAMPLE_COM = "https://example.com"
 IANA_EXAMPLE = "https://www.iana.org/domains/example"
 HTTPBIN_HTML = "https://httpbin.org/html"
 CONTEXT_MENU = "https://the-internet.herokuapp.com/context_menu"
+UPLOAD_PAGE = "https://the-internet.herokuapp.com/upload"
 SELENIUM_WEB_FORM = "https://www.selenium.dev/selenium/web/web-form.html"
 
 
@@ -125,9 +129,7 @@ class TestWebAgentOnBrowser:
 
 
 @pytest.fixture
-def browser_agent(
-    fixture_dummy_config: MidsceneConfig,
-) -> Generator[MidsceneWebAgent, None, None]:
+def browser_agent(fixture_dummy_config: MidsceneConfig) -> Generator[MidsceneWebAgent, None, None]:
     """浏览器控制类操作（导航/标签/视口）不触发 AI，用占位 config + 真实 Chromium 即可。"""
     agent = MidsceneWebAgent(config=fixture_dummy_config)
     try:
@@ -244,9 +246,7 @@ class TestWebTabManagement:
         assert len(remaining) == 1
         assert remaining[0]["title"] == "Example Domain"
 
-    def test_close_active_tab_defaults_to_current(
-        self, browser_agent: MidsceneWebAgent
-    ):
+    def test_close_active_tab_defaults_to_current(self, browser_agent: MidsceneWebAgent):
         browser_agent.goto(EXAMPLE_COM)
         browser_agent.new_tab(HTTPBIN_HTML)
         assert len(browser_agent.list_tabs()) == 2
@@ -268,9 +268,7 @@ class TestWebTabManagement:
 class TestPuppeteerDriverOptions:
     """扩展的 PuppeteerDriver 选项应能真实透传到浏览器启动并正常工作。"""
 
-    def test_session_starts_with_extended_options(
-        self, fixture_dummy_config: MidsceneConfig
-    ):
+    def test_session_starts_with_extended_options(self, fixture_dummy_config: MidsceneConfig):
         driver = PuppeteerDriver(
             viewport={"width": 1024, "height": 768},
             slow_mo=1,
@@ -293,6 +291,89 @@ class TestPuppeteerDriverOptions:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Level 2 - Cookie / 截图 / 对话框 / 文件上传
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@web_mark
+class TestWebEngineeringApis:
+    """迭代 B：Cookie、全页截图、对话框策略、文件上传。"""
+
+    def test_cookies_set_get_clear(self, browser_agent: MidsceneWebAgent):
+        browser_agent.goto(EXAMPLE_COM)
+        browser_agent.set_cookies(
+            [
+                {
+                    "name": "midscene_test",
+                    "value": "cookie_v1",
+                    "domain": "example.com",
+                    "path": "/",
+                }
+            ]
+        )
+        cookies = browser_agent.get_cookies()
+        matched = [c for c in cookies if c.get("name") == "midscene_test"]
+        assert len(matched) == 1
+        assert matched[0]["value"] == "cookie_v1"
+
+        browser_agent.clear_cookies()
+        remaining = [
+            c for c in browser_agent.get_cookies() if c.get("name") == "midscene_test"
+        ]
+        assert remaining == []
+
+    def test_set_cookies_rejects_empty(self, browser_agent: MidsceneWebAgent):
+        with pytest.raises(MidsceneError, match="非空"):
+            browser_agent.set_cookies([])
+
+    def test_full_page_screenshot(self, browser_agent: MidsceneWebAgent):
+        browser_agent.goto(EXAMPLE_COM)
+        viewport = browser_agent.get_screenshot()
+        full = browser_agent.get_screenshot(full_page=True)
+        assert viewport and full
+        # base64 PNG 可解码
+        assert base64.b64decode(full, validate=False)[:8] == b"\x89PNG\r\n\x1a\n"
+
+    def test_dialog_accept_and_dismiss(self, fixture_dummy_config: MidsceneConfig):
+        accept_agent = MidsceneWebAgent(config=fixture_dummy_config)
+        try:
+            accept_agent.goto(EXAMPLE_COM)
+            assert accept_agent.run_script("window.confirm('ok?')") is True
+        finally:
+            accept_agent.destroy()
+
+        dismiss_agent = MidsceneWebAgent(
+            driver=PuppeteerDriver(dialog_action="dismiss"),
+            config=fixture_dummy_config,
+        )
+        try:
+            dismiss_agent.goto(EXAMPLE_COM)
+            assert dismiss_agent.run_script("window.confirm('ok?')") is False
+        finally:
+            dismiss_agent.destroy()
+
+    def test_set_input_files(self, browser_agent: MidsceneWebAgent):
+        with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".txt", delete=False, encoding="utf-8"
+        ) as tmp:
+            tmp.write("midscene upload fixture")
+            upload_path = Path(tmp.name)
+        try:
+            browser_agent.goto(UPLOAD_PAGE)
+            browser_agent.wait_for_selector("#file-upload")
+            browser_agent.set_input_files("#file-upload", upload_path)
+            # 提交后页面显示 Uploaded Files
+            browser_agent.run_script("document.querySelector('#file-submit').click()")
+            browser_agent.wait_for_selector("#uploaded-files", timeout_ms=15000)
+            text = browser_agent.run_script(
+                "document.querySelector('#uploaded-files').textContent"
+            )
+            assert upload_path.name in str(text)
+        finally:
+            upload_path.unlink(missing_ok=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Level 3 - AI 实战（需要真实模型 Key）
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -301,9 +382,7 @@ class TestPuppeteerDriverOptions:
 class TestWebAiActions:
     """ai_right_click 与 instant action options 的真实模型实战。"""
 
-    def test_ai_right_click_on_context_menu_page(
-        self, ai_web_agent: MidsceneWebAgent
-    ):
+    def test_ai_right_click_on_context_menu_page(self, ai_web_agent: MidsceneWebAgent):
         # the-internet.herokuapp.com/context_menu
         # #hot-spot 右键会触发 oncontextmenu → window.alert('You selected a context menu')
         # 虚线框内无文字，需用 xpath 定位；alert 由 Node 服务自动 accept
@@ -321,9 +400,7 @@ class TestWebAiActions:
         ai_web_agent.ai_tap("Submit 提交按钮", xpath="//button[@type='submit']")
         ai_web_agent.ai_assert("页面显示表单已成功提交，或 URL 已跳转到 submitted 页面")
 
-    def test_ai_tap_with_deep_locate_on_selenium_web_form(
-        self, ai_web_agent: MidsceneWebAgent
-    ):
+    def test_ai_tap_with_deep_locate_on_selenium_web_form(self, ai_web_agent: MidsceneWebAgent):
         ai_web_agent.goto(SELENIUM_WEB_FORM)
         ai_web_agent.ai_tap("Submit 提交按钮", deep_locate=True)
         ai_web_agent.ai_assert("页面显示表单已成功提交，或 URL 已跳转到 submitted 页面")
