@@ -3,6 +3,17 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，
 并采用 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.5] - 2026-07-12
+
+### 变更
+
+- **移除 `MidsceneAgent` 兼容别名**：公开入口仅保留 `MidsceneAndroidAgent` 与 `MidsceneWebAgent`。
+- **配置加载去重**：`MidsceneConfig` 的 `.env` 扫描改为按 cwd 缓存，同一 cwd 不再重复 `find_dotenv()`；并提取环境变量读取 helper，减少 `__post_init__` 重复代码。
+- **Node 服务职责拆分**：`NodeServiceManager` 拆出进程生命周期与 RPC client 内部层，注册表、进程控制、HTTP/RPC 逻辑边界更清晰。
+- **Windows 缓存同步兜底**：Node 服务源码同步在遇到只读/占用文件时先尝试移除再复制，提高缓存更新的鲁棒性。
+- **版本读取收窄**：`midscene.__version__` 仅在包元数据缺失时回退到 `dev`，不再吞掉其它导入异常。
+- **公开 API 清理**：顶层导出仅保留正式入口，README / 测试同步移除 `MidsceneAgent` 旧入口与兼容说明。
+
 ## [0.1.4] - 2026-07-11
 
 ### 新增

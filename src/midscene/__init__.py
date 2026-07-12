@@ -30,7 +30,7 @@ midscene
 
 from __future__ import annotations
 
-import warnings
+from importlib.metadata import PackageNotFoundError, version
 
 from .agent_android import MidsceneAndroidAgent
 from .agent_web import MidsceneWebAgent
@@ -50,25 +50,7 @@ from .exceptions import (
 # - midscene._internal.runtime.ServiceSpec
 # - midscene.drivers.PlaywrightDriver / BridgeDriver（占位，构造即报错）
 
-
-class _MidsceneAgentDeprecated(MidsceneAndroidAgent):
-    """``MidsceneAgent`` 的兼容子类，实例化时发出弃用警告。"""
-
-    def __init__(self, *args, **kwargs) -> None:
-        warnings.warn(
-            "MidsceneAgent is deprecated; use MidsceneAndroidAgent instead. "
-            "The MidsceneAgent alias will be removed in midscene 0.2.0.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        super().__init__(*args, **kwargs)
-
-
-#: 旧名别名，计划在 0.3.0 移除。
-MidsceneAgent = _MidsceneAgentDeprecated
-
 __all__ = [
-    "MidsceneAgent",  # deprecated alias → MidsceneAndroidAgent
     "MidsceneAndroidAgent",
     "MidsceneWebAgent",
     "MidsceneConfig",
@@ -82,8 +64,6 @@ __all__ = [
 ]
 
 try:
-    from importlib.metadata import version
-
     __version__ = version("midscene")
-except Exception:
+except PackageNotFoundError:
     __version__ = "dev"

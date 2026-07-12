@@ -186,8 +186,7 @@ pip install midscene[pytest]
 
 安装后 pytest 会通过 entry-point **自动加载**本插件，无需额外配置。提供：
 
-- `midscene_android_agent`（Android，推荐）
-- `midscene_agent`（同上，兼容旧名）
+- `midscene_android_agent`（Android）
 - `midscene_web_agent`（Web）
 
 ### 内置 fixture：`midscene_android_agent`
@@ -314,8 +313,6 @@ agent = MidsceneAndroidAgent(device_id, config=None)
 agent.destroy()        # 释放 session，进程退出时自动调用
 agent.is_closed()      # 返回 True/False
 ```
-
-> **弃用说明**：`MidsceneAgent` 已更名为 `MidsceneAndroidAgent`（与 `MidsceneWebAgent` 对称）。旧名仍可 `from midscene import MidsceneAgent` 导入，但实例化时会触发 `DeprecationWarning`，**计划在 0.3.0 移除**。
 
 ### Auto Planning
 
