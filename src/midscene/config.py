@@ -9,14 +9,28 @@ from dotenv import find_dotenv, load_dotenv
 
 from .exceptions import MidsceneConfigError
 
+_ENV_FILE_CACHE: dict[str, str | None] = {}
+_ENV_KEYS = {
+    "base_url": "MIDSCENE_MODEL_BASE_URL",
+    "api_key": "MIDSCENE_MODEL_API_KEY",
+    "model_name": "MIDSCENE_MODEL_NAME",
+    "model_family": "MIDSCENE_MODEL_FAMILY",
+    "ai_action_context": "MIDSCENE_AI_ACTION_CONTEXT",
+}
 
-def _load_env_file() -> None:
+
+def _load_env_file(*, force: bool = False) -> None:
     """从当前工作目录向上查找 `.env` 并加载（不覆盖进程中已有的环境变量）。
 
     必须使用 ``find_dotenv(usecwd=True)``：裸 ``load_dotenv()`` 默认从
     ``site-packages/midscene/`` 向上找，业务工程根目录的 ``.env`` 会找不到。
     """
+    cwd = os.getcwd()
+    if not force and cwd in _ENV_FILE_CACHE:
+        return
+
     dotenv_path = find_dotenv(usecwd=True)
+    _ENV_FILE_CACHE[cwd] = dotenv_path or None
     if dotenv_path:
         load_dotenv(dotenv_path, override=False)
 
@@ -40,21 +54,12 @@ class MidsceneConfig:
     def __post_init__(self) -> None:
         _load_env_file()
 
-        self.base_url = self.base_url or os.environ.get("MIDSCENE_MODEL_BASE_URL")
-        self.api_key = self.api_key or os.environ.get("MIDSCENE_MODEL_API_KEY")
-        self.model_name = self.model_name or os.environ.get("MIDSCENE_MODEL_NAME")
-        self.model_family = self.model_family or os.environ.get("MIDSCENE_MODEL_FAMILY") or "openai"
-        self.ai_action_context = self.ai_action_context or os.environ.get("MIDSCENE_AI_ACTION_CONTEXT")
-
-        missing = [
-            env_var
-            for value, env_var in (
-                (self.base_url, "MIDSCENE_MODEL_BASE_URL"),
-                (self.api_key, "MIDSCENE_MODEL_API_KEY"),
-                (self.model_name, "MIDSCENE_MODEL_NAME"),
-            )
-            if not value
-        ]
+        _apply_env_overrides(self)
+        missing = _missing_required_keys(self)
+        if missing:
+            _load_env_file(force=True)
+            _apply_env_overrides(self)
+            missing = _missing_required_keys(self)
         if missing:
             raise MidsceneConfigError(
                 "Missing required environment variables for MidsceneConfig: "
@@ -84,3 +89,26 @@ class MidsceneConfig:
         if self.ai_action_context:
             env["MIDSCENE_AI_ACTION_CONTEXT"] = self.ai_action_context
         return env
+
+
+def _apply_env_overrides(config: "MidsceneConfig") -> None:
+    config.base_url = config.base_url or os.environ.get(_ENV_KEYS["base_url"])
+    config.api_key = config.api_key or os.environ.get(_ENV_KEYS["api_key"])
+    config.model_name = config.model_name or os.environ.get(_ENV_KEYS["model_name"])
+    config.model_family = config.model_family or os.environ.get(_ENV_KEYS["model_family"]) or "openai"
+    config.ai_action_context = (
+            config.ai_action_context
+            or os.environ.get(_ENV_KEYS["ai_action_context"])
+    )
+
+
+def _missing_required_keys(config: "MidsceneConfig") -> list[str]:
+    return [
+        env_var
+        for value, env_var in (
+            (config.base_url, _ENV_KEYS["base_url"]),
+            (config.api_key, _ENV_KEYS["api_key"]),
+            (config.model_name, _ENV_KEYS["model_name"]),
+        )
+        if not value
+    ]
