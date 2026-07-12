@@ -162,6 +162,58 @@ class _NodeServiceProcess:
             pass
 
 
+class _NodeRpcClient:
+    """处理 JSON-RPC 请求与失败重试。"""
+
+    def __init__(self, spec_name, process: _NodeServiceProcess) -> None:
+        self.spec_name = spec_name
+        self._process = process
+
+    def call(self, method: str, timeout: int, **params: Any) -> dict[str, Any]:
+        try:
+            return self._do_rpc(method, timeout, **params)
+        except requests.ConnectionError as exc:
+            if self._process.is_running():
+                msg = f"Failed to reach Node service for method {method!r}: {exc}"
+                raise MidsceneNodeServiceError(msg) from exc
+            warn_msg = (
+                f"Node service ({self.spec_name}) appears down during {method!r}; "
+                "restarting and retrying once."
+            )
+            runtime.logger.warning(warn_msg)
+            self._process.ensure_started()
+            try:
+                return self._do_rpc(method, timeout, **params)
+            except requests.RequestException as exc2:
+                msg = f"Node service unavailable after restart for method {method!r}: {exc2}"
+                raise MidsceneNodeServiceError(msg) from exc2
+        except requests.RequestException as exc:
+            msg = f"RPC transport error for method {method!r}: {exc}"
+            raise MidsceneNodeServiceError(msg) from exc
+
+    def _do_rpc(self, method: str, timeout: int, **params: Any) -> dict[str, Any]:
+        resp = requests.post(
+            f"http://127.0.0.1:{self._process.port}/rpc",
+            json={
+                "jsonrpc": "2.0",
+                "id": str(uuid.uuid4()),
+                "method": method,
+                "params": params,
+            },
+            timeout=timeout,
+        )
+        resp.raise_for_status()
+        body = resp.json()
+        if "error" in body:
+            err = body["error"]
+            raise MidsceneRPCError(
+                err.get("message", "RPC error"),
+                err.get("code", -1),
+                err.get("stack"),
+            )
+        return body.get("result", {})
+
+
 class NodeServiceManager:
     """
     Node.js 微服务管理器，按 :class:`ServiceSpec` 名称键控的进程级注册表。
@@ -221,6 +273,7 @@ class NodeServiceManager:
         self._spec = spec
         self._config = config
         self._process = _NodeServiceProcess(spec, config)
+        self._rpc_client = _NodeRpcClient(spec.name, self._process)
         atexit.register(self._shutdown)
 
     # ── 公开接口 ────────────────────────────────────────────────────────────────
@@ -253,48 +306,7 @@ class NodeServiceManager:
         - Node 进程崩溃（连接被拒）时自动重启一次并重试。注意：重启后旧
           session 已失效，对有状态调用会得到清晰的 "Session not found" 业务错误。
         """
-        try:
-            return self._do_rpc(method, timeout, **params)
-        except requests.ConnectionError as exc:
-            if self._process.is_running():
-                msg = f"Failed to reach Node service for method {method!r}: {exc}"
-                raise MidsceneNodeServiceError(msg) from exc
-            warn_msg = (
-                f"Node service ({self._spec.name}) appears down during {method!r}; "
-                "restarting and retrying once."
-            )
-            runtime.logger.warning(warn_msg)
-            self.ensure_started()
-            try:
-                return self._do_rpc(method, timeout, **params)
-            except requests.RequestException as exc2:
-                msg = f"Node service unavailable after restart for method {method!r}: {exc2}"
-                raise MidsceneNodeServiceError(msg) from exc2
-        except requests.RequestException as exc:
-            msg = f"RPC transport error for method {method!r}: {exc}"
-            raise MidsceneNodeServiceError(msg) from exc
-
-    def _do_rpc(self, method: str, timeout: int, **params: Any) -> dict[str, Any]:
-        resp = requests.post(
-            f"http://127.0.0.1:{self.port}/rpc",
-            json={
-                "jsonrpc": "2.0",
-                "id": str(uuid.uuid4()),
-                "method": method,
-                "params": params,
-            },
-            timeout=timeout,
-        )
-        resp.raise_for_status()
-        body = resp.json()
-        if "error" in body:
-            err = body["error"]
-            raise MidsceneRPCError(
-                err.get("message", "RPC error"),
-                err.get("code", -1),
-                err.get("stack"),
-            )
-        return body.get("result", {})
+        return self._rpc_client.call(method, timeout, **params)
 
     def _shutdown(self) -> None:
         self._process.shutdown()

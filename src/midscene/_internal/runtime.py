@@ -227,7 +227,12 @@ def sync_node_service_sources(spec: ServiceSpec) -> None:
     for name in SERVICE_SOURCE_FILES:
         src = spec.source_dir / name
         dst = spec.cache_dir / name
-        shutil.copy2(src, dst)
+        try:
+            shutil.copy2(src, dst)
+        except PermissionError:
+            # Windows 上如果旧文件是只读/被占用，先尝试移除后再写入。
+            dst.unlink(missing_ok=True)
+            shutil.copy2(src, dst)
         logger.debug("Synced %s → %s", src.name, dst)
 
 
