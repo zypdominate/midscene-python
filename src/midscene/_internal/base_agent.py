@@ -29,6 +29,17 @@ _INSTANT_OPTION_ALIASES: dict[str, str] = {
     "deep_think": "deepLocate",
     "xpath": "xpath",
     "cacheable": "cacheable",
+    "context": "context",
+}
+
+# aiAct 可选参数：Python snake_case → RPC camelCase
+_AI_ACT_OPTION_ALIASES: dict[str, str] = {
+    "cacheable": "cacheable",
+    "deep_think": "deepThink",
+    "deep_locate": "deepLocate",
+    "context": "context",
+    "file_chooser_accept": "fileChooserAccept",
+    "file_chooser_allowed_dir": "fileChooserAllowedDir",
 }
 
 
@@ -100,10 +111,28 @@ class BaseAgent:
             packed[rpc_key] = value
         return packed
 
+    @staticmethod
+    def _pack_ai_act_options(**options: Any) -> dict[str, Any]:
+        """将 aiAct 可选参数打包为 RPC camelCase 字段。"""
+        packed: dict[str, Any] = {}
+        for key, value in options.items():
+            if value is None:
+                continue
+            rpc_key = _AI_ACT_OPTION_ALIASES.get(key, key)
+            packed[rpc_key] = value
+        return packed
+
     # ── AI actions ───────────────────────────────────────────────────────────────
 
-    def ai_action(self, prompt: str) -> None:
-        self._rpc("aiAct", prompt=prompt)
+    def ai_action(self, prompt: str, **options: Any) -> None:
+        """AI 自动规划并执行（官方 ``aiAct`` / ``ai``）。
+
+        Args:
+            prompt: 自然语言操作描述。
+            **options: 可选 ``cacheable`` / ``deep_think`` / ``deep_locate`` /
+                ``context`` 等。
+        """
+        self._rpc("aiAct", prompt=prompt, **self._pack_ai_act_options(**options))
 
     def ai_tap(self, locate: str, **options: Any) -> None:
         self._rpc("aiTap", locate=locate, **self._pack_instant_options(**options))

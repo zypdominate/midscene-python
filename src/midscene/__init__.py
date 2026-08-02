@@ -32,7 +32,11 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
-from .agent_android import MidsceneAndroidAgent
+from .agent_android import (
+    MidsceneAndroidAgent,
+    get_connected_devices,
+    get_connected_devices_with_details,
+)
 from .agent_web import MidsceneWebAgent
 from .config import MidsceneConfig
 from .drivers import PuppeteerDriver, WebDriver
@@ -49,6 +53,7 @@ from .exceptions import (
 # - midscene._internal.node_service.NodeServiceManager
 # - midscene._internal.runtime.ServiceSpec
 # - midscene.drivers.PlaywrightDriver / BridgeDriver（占位，构造即报错）
+# - midscene.agent_android.UIObserver
 
 __all__ = [
     "MidsceneAndroidAgent",
@@ -61,6 +66,8 @@ __all__ = [
     "MidsceneSetupError",
     "PuppeteerDriver",
     "WebDriver",
+    "get_connected_devices",
+    "get_connected_devices_with_details",
 ]
 
 try:

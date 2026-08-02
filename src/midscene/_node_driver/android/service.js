@@ -14,11 +14,13 @@ const path = require('path');
 const {
     AndroidAgent,
     AndroidDevice,
-    getConnectedDevices
+    getConnectedDevices,
+    getConnectedDevicesWithDetails,
 } = require('@midscene/android');
 
 const sessions = new Map();
 let sessionCounter = 0;
+let observerCounter = 0;
 
 let SERVICE_VERSION = 'unknown';
 try {
@@ -26,6 +28,39 @@ try {
 } catch (_) {
     // package.json 缺失时回退到 'unknown'
 }
+
+/** AndroidDevice 构造选项（可经 JSON-RPC 序列化） */
+const DEVICE_OPTION_KEYS = [
+    'autoDismissKeyboard',
+    'keyboardDismissStrategy',
+    'keyboardTypeDelay',
+    'androidAdbPath',
+    'remoteAdbHost',
+    'remoteAdbPort',
+    'imeStrategy',
+    'displayId',
+    'exposeRunAdbShellAction',
+    'minScreenshotBufferSize',
+    'alwaysRefreshScreenInfo',
+    'scrcpyConfig',
+];
+
+/** AndroidAgent / 通用 Agent 可序列化选项白名单 */
+const AGENT_OPTION_KEYS = [
+    'aiActionContext',
+    'aiActContext',
+    'appNameMapping',
+    'generateReport',
+    'reportFileName',
+    'cache',
+    'cacheId',
+    'modelConfig',
+    'replanningCycleLimit',
+    'waitAfterAction',
+    'useDeviceTime',
+    'screenshotShrinkFactor',
+    'outputFormat',
+];
 
 // ====================== Logging ======================
 const LOG_FILE = path.join(process.cwd(), "midscene_service.log");
@@ -52,6 +87,11 @@ function log(message) {
 function nextSessionId() {
     sessionCounter += 1;
     return `session_${Date.now()}_${sessionCounter}`;
+}
+
+function nextObserverId() {
+    observerCounter += 1;
+    return `observer_${Date.now()}_${observerCounter}`;
 }
 
 function runCommand(command, args, options = {}) {
@@ -89,12 +129,35 @@ function cleanOptions(options) {
     return cleaned;
 }
 
+function pickOptions(params, keys) {
+    const picked = {};
+    for (const key of keys) {
+        if (params[key] !== null && params[key] !== undefined) {
+            picked[key] = params[key];
+        }
+    }
+    return picked;
+}
+
 /** 从 RPC params 提取 Midscene instant action 可选参数 */
 function extractInstantOptions(params) {
     return cleanOptions({
         deepLocate: params.deepLocate,
         xpath: params.xpath,
         cacheable: params.cacheable,
+        context: params.context,
+    });
+}
+
+/** aiAct 可选参数白名单 */
+function extractAiActOptions(params) {
+    return cleanOptions({
+        cacheable: params.cacheable,
+        deepThink: params.deepThink,
+        deepLocate: params.deepLocate,
+        context: params.context,
+        fileChooserAccept: params.fileChooserAccept,
+        fileChooserAllowedDir: params.fileChooserAllowedDir,
     });
 }
 
@@ -125,10 +188,45 @@ function parseAdbDevices(stdout) {
         .filter((device) => device.udid && device.state);
 }
 
-async function listConnectedDevices() {
+function normalizeDeviceList(devices) {
+    if (!Array.isArray(devices)) {
+        return [];
+    }
+    return devices
+        .map((item) => {
+            if (typeof item === 'string') {
+                return {udid: item, state: 'device'};
+            }
+            if (item && typeof item === 'object' && item.udid) {
+                return item;
+            }
+            return null;
+        })
+        .filter(Boolean);
+}
+
+function buildAdbCommandEnv(deviceOptions = {}) {
+    const env = {...process.env};
+    if (deviceOptions.androidAdbPath) {
+        const adbDir = path.dirname(deviceOptions.androidAdbPath);
+        env.PATH = `${adbDir}${path.delimiter}${env.PATH || ''}`;
+    }
+    return env;
+}
+
+function resolveAdbBinary(deviceOptions = {}) {
+    return deviceOptions.androidAdbPath || 'adb';
+}
+
+async function listConnectedDevices(deviceOptions = {}) {
+    const cleaned = cleanOptions(deviceOptions);
     try {
         // Method 1: Try manual adb call (most compatible with PATH-only setups)
-        const stdout = await runCommand('adb', ['devices'], {timeout: 10000});
+        const stdout = await runCommand(
+            resolveAdbBinary(cleaned),
+            ['devices'],
+            {timeout: 10000, env: buildAdbCommandEnv(cleaned)},
+        );
         const devices = parseAdbDevices(stdout);
         if (devices.length > 0) {
             return devices;
@@ -139,12 +237,23 @@ async function listConnectedDevices() {
 
     try {
         // Method 2: Fallback to @midscene/android's internal discovery
-        const devices = await getConnectedDevices();
-        return devices.map(udid => ({udid, state: 'device'}));
+        const devices = await getConnectedDevices(
+            Object.keys(cleaned).length > 0 ? cleaned : undefined,
+        );
+        return normalizeDeviceList(devices);
     } catch (error) {
         log(`Internal getConnectedDevices failed: ${error.message}`);
         throw new Error(`Unable to list Android devices. Please ensure 'adb' is in your PATH or ANDROID_HOME is set. Error: ${error.message}`);
     }
+}
+
+function getObserver(sessionId, observerId) {
+    const session = getSession(sessionId);
+    const observer = session.observers?.get(observerId);
+    if (!observer) {
+        throw new Error(`Observer not found: ${observerId}`);
+    }
+    return {session, observer};
 }
 
 // ─── RPC Handlers ────────────────────────────────────────────────────────────
@@ -152,12 +261,30 @@ async function listConnectedDevices() {
 const handlers = {
     /**
      * 创建设备会话，对应 JS 侧 new AndroidDevice() + new AndroidAgent()
-     * params: { deviceId, aiActionContext }
+     * params: { deviceId?, deviceOptions?, agentOptions?, aiActionContext?, appNameMapping?, ...deviceOpts }
      */
-    async createSession({deviceId, aiActionContext}) {
+    async createSession(params = {}) {
+        const {
+            deviceId,
+            deviceOptions: nestedDeviceOptions,
+            agentOptions: nestedAgentOptions,
+            ...rest
+        } = params;
+
+        // 优先使用嵌套 deviceOptions/agentOptions；同时允许顶层扁平字段
+        // （BaseAgent 会注入顶层 aiActionContext；直连 RPC 也可扁平传参）
+        const deviceOptions = cleanOptions({
+            ...pickOptions(rest, DEVICE_OPTION_KEYS),
+            ...(nestedDeviceOptions || {}),
+        });
+        const agentOptions = cleanOptions({
+            ...pickOptions(rest, AGENT_OPTION_KEYS),
+            ...(nestedAgentOptions || {}),
+        });
+
         let targetDeviceId = deviceId;
         if (!targetDeviceId) {
-            const devices = await listConnectedDevices();
+            const devices = await listConnectedDevices(deviceOptions);
             if (devices.length === 0) {
                 throw new Error("No connected Android devices found via ADB");
             }
@@ -167,14 +294,24 @@ const handlers = {
         }
 
         log(`Creating session for device: ${targetDeviceId}`);
-        const device = new AndroidDevice(targetDeviceId);
+        const device = new AndroidDevice(
+            targetDeviceId,
+            Object.keys(deviceOptions).length > 0 ? deviceOptions : undefined,
+        );
         await device.connect();
 
-        const agentOptions = aiActionContext ? {aiActionContext} : {};
-        const agent = new AndroidAgent(device, agentOptions);
+        const agent = new AndroidAgent(
+            device,
+            Object.keys(agentOptions).length > 0 ? agentOptions : undefined,
+        );
 
         const sessionId = nextSessionId();
-        sessions.set(sessionId, {device, agent, deviceId: targetDeviceId});
+        sessions.set(sessionId, {
+            device,
+            agent,
+            deviceId: targetDeviceId,
+            observers: new Map(),
+        });
 
         log(`Session created: ${sessionId} (device: ${targetDeviceId})`);
         return {sessionId, deviceId: targetDeviceId};
@@ -189,6 +326,18 @@ const handlers = {
             return {ok: true};
         }
         log(`Destroying session: ${sessionId}`);
+
+        if (session.observers) {
+            for (const [observerId, observer] of session.observers.entries()) {
+                try {
+                    await observer.stop?.();
+                } catch (e) {
+                    log(`Error stopping observer ${observerId}: ${e.message}`);
+                }
+            }
+            session.observers.clear();
+        }
+
         try {
             await session.agent.destroy?.();
         } catch (e) {
@@ -207,10 +356,17 @@ const handlers = {
 
     /**
      * agent.aiAct() - AI 自动规划并执行
-     * params: { sessionId, prompt }
+     * params: { sessionId, prompt, cacheable?, deepThink?, deepLocate?, context? }
      */
-    async aiAct({sessionId, prompt}) {
-        await getSession(sessionId).agent.aiAct(prompt);
+    async aiAct(params) {
+        const {sessionId, prompt} = params;
+        const options = extractAiActOptions(params);
+        const agent = getSession(sessionId).agent;
+        if (Object.keys(options).length > 0) {
+            await agent.aiAct(prompt, options);
+        } else {
+            await agent.aiAct(prompt);
+        }
         return {ok: true};
     },
 
@@ -218,7 +374,7 @@ const handlers = {
 
     /**
      * agent.aiTap() - 点击
-     * params: { sessionId, locate, deepLocate?, xpath?, cacheable? }
+     * params: { sessionId, locate, deepLocate?, xpath?, cacheable?, context? }
      */
     async aiTap(params) {
         const {sessionId, locate} = params;
@@ -227,7 +383,7 @@ const handlers = {
 
     /**
      * agent.aiInput() - 输入文本
-     * params: { sessionId, locate, value, deepLocate?, xpath?, cacheable? }
+     * params: { sessionId, locate, value, deepLocate?, xpath?, cacheable?, context? }
      */
     async aiInput(params) {
         const {sessionId, locate, value} = params;
@@ -238,7 +394,7 @@ const handlers = {
 
     /**
      * agent.aiClearInput() - 清空输入框
-     * params: { sessionId, locate, deepLocate?, xpath?, cacheable? }
+     * params: { sessionId, locate, deepLocate?, xpath?, cacheable?, context? }
      */
     async aiClearInput(params) {
         const {sessionId, locate} = params;
@@ -247,7 +403,7 @@ const handlers = {
 
     /**
      * agent.aiScroll() - 滚动
-     * params: { sessionId, locate, direction, scrollType?, distance?, deepLocate?, xpath?, cacheable? }
+     * params: { sessionId, locate, direction, scrollType?, distance?, deepLocate?, xpath?, cacheable?, context? }
      */
     async aiScroll(params) {
         const {sessionId, locate, direction, scrollType, distance} = params;
@@ -356,36 +512,137 @@ const handlers = {
         return {ok: true};
     },
 
+    // ── Observation ─────────────────────────────────────────────────────────────
+
+    /**
+     * agent.startObserving() - 持续采样屏幕
+     * params: { sessionId, intervalMs?, maxFrames?, watchdogMs? }
+     */
+    async startObserving(params) {
+        const {sessionId, intervalMs, maxFrames, watchdogMs} = params;
+        const session = getSession(sessionId);
+        if (typeof session.agent.startObserving !== 'function') {
+            throw new Error('startObserving is not supported by this @midscene/android version');
+        }
+        const options = cleanOptions({intervalMs, maxFrames, watchdogMs});
+        const observer = Object.keys(options).length > 0
+            ? await session.agent.startObserving(options)
+            : await session.agent.startObserving();
+        const observerId = nextObserverId();
+        session.observers.set(observerId, observer);
+        return {
+            observerId,
+            frameCount: typeof observer.frameCount === 'number' ? observer.frameCount : 0,
+        };
+    },
+
+    async observerStop({sessionId, observerId}) {
+        const {session, observer} = getObserver(sessionId, observerId);
+        await observer.stop();
+        session.observers.delete(observerId);
+        return {
+            ok: true,
+            frameCount: typeof observer.frameCount === 'number' ? observer.frameCount : 0,
+        };
+    },
+
+    async observerAiAssert({sessionId, observerId, assertion, msg, opt}) {
+        const {observer} = getObserver(sessionId, observerId);
+        try {
+            if (opt !== undefined && opt !== null) {
+                await observer.aiAssert(assertion, msg, opt);
+            } else if (msg !== undefined && msg !== null) {
+                await observer.aiAssert(assertion, msg);
+            } else {
+                await observer.aiAssert(assertion);
+            }
+            return {pass: true, reason: null};
+        } catch (error) {
+            return {pass: false, reason: error.message};
+        }
+    },
+
+    async observerAiBoolean({sessionId, observerId, prompt, opt}) {
+        const {observer} = getObserver(sessionId, observerId);
+        const data = opt !== undefined && opt !== null
+            ? await observer.aiBoolean(prompt, opt)
+            : await observer.aiBoolean(prompt);
+        return {data};
+    },
+
+    async observerGetStatus({sessionId, observerId}) {
+        const {observer} = getObserver(sessionId, observerId);
+        return {
+            observerId,
+            frameCount: typeof observer.frameCount === 'number' ? observer.frameCount : 0,
+        };
+    },
+
     // ── Device & System Actions ──────────────────────────────────────────────────
 
     async back({sessionId}) {
-        await getSession(sessionId).device.back();
+        await getSession(sessionId).agent.back();
         return {ok: true};
     },
 
     async home({sessionId}) {
-        await getSession(sessionId).device.home();
+        await getSession(sessionId).agent.home();
         return {ok: true};
     },
 
     async recentApps({sessionId}) {
-        await getSession(sessionId).device.recentApps();
+        await getSession(sessionId).agent.recentApps();
         return {ok: true};
     },
 
-    async launchApp({sessionId, packageName}) {
-        await getSession(sessionId).device.launch(packageName);
+    /**
+     * agent.launch() - 启动 URL / package / Activity / 应用名
+     * params: { sessionId, packageName? | target? | uri? }
+     */
+    async launchApp(params) {
+        const {sessionId} = params;
+        const target = params.target ?? params.uri ?? params.packageName;
+        if (!target) {
+            throw new Error('launchApp requires target, uri, or packageName');
+        }
+        await getSession(sessionId).agent.launch(target);
         return {ok: true};
     },
 
-    async terminateApp({sessionId, packageName}) {
-        await getSession(sessionId).device.terminate(packageName);
+    /**
+     * agent.terminate() - 强制停止应用
+     * params: { sessionId, packageName? | target? | uri? }
+     */
+    async terminateApp(params) {
+        const {sessionId} = params;
+        const target = params.target ?? params.uri ?? params.packageName;
+        if (!target) {
+            throw new Error('terminateApp requires target, uri, or packageName');
+        }
+        await getSession(sessionId).agent.terminate(target);
         return {ok: true};
     },
 
     async getScreenshot({sessionId}) {
         const base64 = await getSession(sessionId).device.screenshotBase64();
         return {screenshot: base64};
+    },
+
+    async getScrcpyStatus({sessionId}) {
+        const device = getSession(sessionId).device;
+        if (typeof device.getScrcpyStatus !== 'function') {
+            throw new Error('getScrcpyStatus is not supported by this @midscene/android version');
+        }
+        return {status: device.getScrcpyStatus()};
+    },
+
+    async retryScrcpy({sessionId}) {
+        const device = getSession(sessionId).device;
+        if (typeof device.retryScrcpy !== 'function') {
+            throw new Error('retryScrcpy is not supported by this @midscene/android version');
+        }
+        const status = await device.retryScrcpy();
+        return {status: status || device.getScrcpyStatus?.() || null};
     },
 
     // ── Advanced Automation ──────────────────────────────────────────────────────
@@ -423,8 +680,36 @@ const handlers = {
         return {output};
     },
 
-    async getConnectedDevices() {
-        return {devices: await listConnectedDevices()};
+    /**
+     * getConnectedDevices(deviceOptions?)
+     * params: device option fields or { deviceOptions }
+     */
+    async getConnectedDevices(params = {}) {
+        const deviceOptions = cleanOptions({
+            ...pickOptions(params, DEVICE_OPTION_KEYS),
+            ...(params.deviceOptions || {}),
+        });
+        return {devices: await listConnectedDevices(deviceOptions)};
+    },
+
+    /**
+     * getConnectedDevicesWithDetails(deviceOptions?)
+     */
+    async getConnectedDevicesWithDetails(params = {}) {
+        const deviceOptions = cleanOptions({
+            ...pickOptions(params, DEVICE_OPTION_KEYS),
+            ...(params.deviceOptions || {}),
+        });
+        try {
+            const devices = await getConnectedDevicesWithDetails(
+                Object.keys(deviceOptions).length > 0 ? deviceOptions : undefined,
+            );
+            return {devices: normalizeDeviceList(devices)};
+        } catch (error) {
+            log(`getConnectedDevicesWithDetails failed: ${error.message}; falling back`);
+            const devices = await listConnectedDevices(deviceOptions);
+            return {devices};
+        }
     },
 
     ping() {

@@ -391,6 +391,68 @@ class TestNodeServiceRPC:
         assert all(results), "All concurrent pings should succeed"
         print("\n  10 concurrent pings: all OK")
 
+    def test_get_connected_devices_rpc_shape(self, node_service):
+        """getConnectedDevices 应返回 devices 数组（可为空，无需真实设备也可调用）。"""
+        resp = requests.post(
+            f"http://127.0.0.1:{node_service.port}/rpc",
+            json={
+                "jsonrpc": "2.0",
+                "id": str(uuid.uuid4()),
+                "method": "getConnectedDevices",
+                "params": {},
+            },
+            timeout=30,
+        )
+        body = resp.json()
+        assert "error" not in body, body.get("error")
+        devices = body["result"]["devices"]
+        assert isinstance(devices, list)
+        for device in devices:
+            assert "udid" in device
+            assert isinstance(device["udid"], str)
+
+    def test_get_connected_devices_with_details_rpc(self, node_service):
+        """getConnectedDevicesWithDetails 已注册，返回 devices 列表。"""
+        resp = requests.post(
+            f"http://127.0.0.1:{node_service.port}/rpc",
+            json={
+                "jsonrpc": "2.0",
+                "id": str(uuid.uuid4()),
+                "method": "getConnectedDevicesWithDetails",
+                "params": {},
+            },
+            timeout=60,
+        )
+        body = resp.json()
+        assert "error" not in body, body.get("error")
+        devices = body["result"]["devices"]
+        assert isinstance(devices, list)
+
+    def test_session_scoped_android_methods_registered(self, node_service):
+        """新增 session 级方法应已注册（无 session 时返回业务错误而非 -32601）。"""
+        for method in (
+            "getScrcpyStatus",
+            "retryScrcpy",
+            "startObserving",
+            "observerStop",
+            "observerAiAssert",
+            "observerAiBoolean",
+        ):
+            resp = requests.post(
+                f"http://127.0.0.1:{node_service.port}/rpc",
+                json={
+                    "jsonrpc": "2.0",
+                    "id": str(uuid.uuid4()),
+                    "method": method,
+                    "params": {"sessionId": "missing-session"},
+                },
+                timeout=10,
+            )
+            body = resp.json()
+            assert "error" in body
+            assert body["error"]["code"] != -32601, f"{method} should be registered"
+            assert "Session not found" in body["error"]["message"]
+
 
 class TestMidsceneAndroidAgentInit:
     """Level 2：MidsceneAndroidAgent 仅需 device_id，配置来自环境变量。"""
