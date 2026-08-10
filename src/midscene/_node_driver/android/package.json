@@ -8,6 +8,6 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "@midscene/android": "1.10.8"
+    "@midscene/android": "1.10.10"
   }
 }

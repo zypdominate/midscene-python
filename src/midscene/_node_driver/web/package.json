@@ -8,7 +8,7 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "@midscene/web": "1.8.7",
-    "puppeteer": "23.11.1"
+    "@midscene/web": "1.10.10",
+    "puppeteer": "24.43.1"
   }
 }

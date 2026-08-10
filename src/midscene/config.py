@@ -91,7 +91,7 @@ class MidsceneConfig:
         return env
 
 
-def _apply_env_overrides(config: "MidsceneConfig") -> None:
+def _apply_env_overrides(config: MidsceneConfig) -> None:
     config.base_url = config.base_url or os.environ.get(_ENV_KEYS["base_url"])
     config.api_key = config.api_key or os.environ.get(_ENV_KEYS["api_key"])
     config.model_name = config.model_name or os.environ.get(_ENV_KEYS["model_name"])
@@ -102,7 +102,7 @@ def _apply_env_overrides(config: "MidsceneConfig") -> None:
     )
 
 
-def _missing_required_keys(config: "MidsceneConfig") -> list[str]:
+def _missing_required_keys(config: MidsceneConfig) -> list[str]:
     return [
         env_var
         for value, env_var in (
