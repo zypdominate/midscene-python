@@ -45,21 +45,12 @@ const DEVICE_OPTION_KEYS = [
     'scrcpyConfig',
 ];
 
-/** AndroidAgent / 通用 Agent 可序列化选项白名单 */
+/** AndroidAgent 常用可序列化选项白名单（与 Python _AGENT_OPTION_ALIASES 对齐） */
 const AGENT_OPTION_KEYS = [
     'aiActionContext',
     'aiActContext',
     'appNameMapping',
-    'generateReport',
-    'reportFileName',
-    'cache',
-    'cacheId',
-    'modelConfig',
-    'replanningCycleLimit',
     'waitAfterAction',
-    'useDeviceTime',
-    'screenshotShrinkFactor',
-    'outputFormat',
 ];
 
 // ====================== Logging ======================

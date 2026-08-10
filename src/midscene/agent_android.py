@@ -34,21 +34,12 @@ _DEVICE_OPTION_ALIASES: dict[str, str] = {
     "scrcpy_config": "scrcpyConfig",
 }
 
-# AndroidAgent 可序列化选项（不含回调类字段）
+# AndroidAgent 常用可序列化选项（不含回调；报告/缓存/模型等走环境变量或后续按需扩展）
 _AGENT_OPTION_ALIASES: dict[str, str] = {
     "ai_action_context": "aiActionContext",  # 旧名，仍兼容
     "ai_act_context": "aiActContext",
     "app_name_mapping": "appNameMapping",
-    "generate_report": "generateReport",
-    "report_file_name": "reportFileName",
-    "cache": "cache",
-    "cache_id": "cacheId",
-    "model_config": "modelConfig",
-    "replanning_cycle_limit": "replanningCycleLimit",
     "wait_after_action": "waitAfterAction",
-    "use_device_time": "useDeviceTime",
-    "screenshot_shrink_factor": "screenshotShrinkFactor",
-    "output_format": "outputFormat",
 }
 
 
