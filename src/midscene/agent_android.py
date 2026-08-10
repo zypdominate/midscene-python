@@ -34,12 +34,14 @@ _DEVICE_OPTION_ALIASES: dict[str, str] = {
     "scrcpy_config": "scrcpyConfig",
 }
 
-# AndroidAgent 常用可序列化选项（不含回调；报告/缓存/模型等走环境变量或后续按需扩展）
+# AndroidAgent 常用可序列化选项（不含回调；模型配置走环境变量）
 _AGENT_OPTION_ALIASES: dict[str, str] = {
     "ai_action_context": "aiActionContext",  # 旧名，仍兼容
     "ai_act_context": "aiActContext",
     "app_name_mapping": "appNameMapping",
     "wait_after_action": "waitAfterAction",
+    # cache: {"id": str, "strategy"?: "read-only"|"read-write"|"write-only", "cacheDir"?: str}
+    "cache": "cache",
 }
 
 
@@ -197,7 +199,8 @@ class MidsceneAndroidAgent(BaseAgent):
             device_options: AndroidDevice 选项字典（也可直接用关键字参数传入）。
             agent_options: AndroidAgent 选项字典。
             **options: 额外的 device/agent 选项（snake_case），例如
-                ``scrcpy_config={"enabled": True}``、``ime_strategy="always-yadb"``。
+                ``scrcpy_config={"enabled": True}``、``ime_strategy="always-yadb"``、
+                ``cache={"id": "my-cache", "strategy": "read-write"}``。
         """
         self._device_id = device_id
         create_params: dict[str, Any] = {}

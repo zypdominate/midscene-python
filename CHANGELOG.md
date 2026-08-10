@@ -3,6 +3,19 @@
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，
 并采用 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 新增
+
+- **Cache 配置透传**：`MidsceneAndroidAgent(..., cache={"id": ..., "strategy": ...})` 与 `MidsceneWebAgent(..., cache={...})` 支持传入 Midscene 缓存配置；新增 `BaseAgent.flush_cache()`（跨平台共享），对应 Node 侧 `flushCache` RPC。未配置 `cache` 时调用 `flush_cache()` 是安全的空操作。
+- **真正的 PlaywrightDriver**：`from midscene import PlaywrightDriver` 现已是完整实现（不再是占位），功能对齐 `PuppeteerDriver`（导航、多标签、Cookie、文件上传、截图、对话框、`cdp_endpoint` 连接），新增 `browser_type="chromium"|"firefox"|"webkit"`（默认 `chromium`，随 `npm install` 自动下载）。`web/service.js` 新增 `puppeteerOps` / `playwrightOps` 适配层，收敛两个驱动在标签页归属、Cookie、上传、截图编码、视口设置上的 API 差异。
+- **Node 依赖新增**：`web/package.json` 增加 `playwright`、`@playwright/browser-chromium`（自动下载 Chromium）、`@playwright/test`（`@midscene/web/playwright` 入口静态依赖，虽为可选 peer 但需要显式安装才能 `require` 成功）。
+
+### 变更
+
+- **Node 依赖版本升级**：`@midscene/android` 1.10.8 → 1.10.10；`@midscene/web` 1.8.7 → 1.10.10；`puppeteer` 23.11.1 → 24.43.1（止步于 24.x：puppeteer 25 起改为纯 ESM 且移除 `page.cookies()` / `page.deleteCookie()`，会破坏 `service.js` 现有的 `require()` 引入方式与 Cookie RPC 处理，需要专项适配后再评估）。
+- **代码风格修复**：`src/midscene/config.py` 两处函数签名移除多余的字符串前向引用类型注解（`ruff` UP037，文件已声明 `from __future__ import annotations` 无需加引号）；`tests/test_web_service.py` import 分组修正（`ruff` I001）。
+
 ## [0.1.5] - 2026-07-12
 
 ### 变更

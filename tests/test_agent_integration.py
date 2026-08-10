@@ -33,8 +33,14 @@ import requests
 from midscene import MidsceneConfig, MidsceneNodeServiceError
 from midscene._internal import runtime
 from midscene._internal.node_service import NodeServiceManager
-from midscene.agent_android import ANDROID_SERVICE_SPEC as SPEC
-from midscene.agent_android import MidsceneAndroidAgent
+from midscene.agent_android import (
+    _AGENT_OPTION_ALIASES,
+    MidsceneAndroidAgent,
+    _pack_aliases,
+)
+from midscene.agent_android import (
+    ANDROID_SERVICE_SPEC as SPEC,
+)
 
 # ─── 标记定义 ─────────────────────────────────────────────────────────────────
 
@@ -136,6 +142,21 @@ def node_service():
     mgr.ensure_started()
     yield mgr
     _reset_singleton()
+
+
+class TestAgentOptionPacking:
+    """纯单元测试：agent 可选项打包逻辑，无需 Node / 设备。"""
+
+    def test_cache_option_packed_into_agent_options(self):
+        """cache={...} 应原样打包进 agentOptions.cache（键名与 JS 侧一致，无需改写）。"""
+        packed = _pack_aliases(
+            _AGENT_OPTION_ALIASES,
+            {"cache": {"id": "my-cache", "strategy": "read-write"}},
+        )
+        assert packed == {"cache": {"id": "my-cache", "strategy": "read-write"}}
+
+    def test_cache_alias_maps_to_same_key(self):
+        assert _AGENT_OPTION_ALIASES["cache"] == "cache"
 
 
 # ─── Level 1：缓存与版本管理（真实缓存目录）──────────────────────────────────
@@ -437,6 +458,7 @@ class TestNodeServiceRPC:
             "observerStop",
             "observerAiAssert",
             "observerAiBoolean",
+            "flushCache",
         ):
             resp = requests.post(
                 f"http://127.0.0.1:{node_service.port}/rpc",

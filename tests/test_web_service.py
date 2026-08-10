@@ -39,10 +39,12 @@ from pathlib import Path
 
 import pytest
 import requests
-from midscene import MidsceneConfig, MidsceneWebAgent, PuppeteerDriver
+
+from midscene import MidsceneConfig, MidsceneWebAgent, PlaywrightDriver, PuppeteerDriver
 from midscene._internal.node_service import NodeServiceManager
 from midscene.agent_web import WEB_SERVICE_SPEC
-from midscene.exceptions import MidsceneError
+from midscene.drivers import BridgeDriver
+from midscene.exceptions import MidsceneError, MidsceneRPCError
 
 web_mark = pytest.mark.web
 
@@ -62,6 +64,33 @@ HTTPBIN_HTML = "https://httpbin.org/html"
 CONTEXT_MENU = "https://the-internet.herokuapp.com/context_menu"
 UPLOAD_PAGE = "https://the-internet.herokuapp.com/upload"
 SELENIUM_WEB_FORM = "https://www.selenium.dev/selenium/web/web-form.html"
+
+
+class TestDriverConstruction:
+    """纯单元测试：驱动构造与占位行为，无需 Node 服务或真实浏览器。"""
+
+    def test_bridge_driver_raises_on_construct(self):
+        """BridgeDriver 仍为占位，构造即报错。"""
+        with pytest.raises(NotImplementedError):
+            BridgeDriver()
+
+    def test_playwright_driver_to_create_params_shape(self):
+        """PlaywrightDriver 已是真实实现，序列化形状应与 PuppeteerDriver 对称。"""
+        driver = PlaywrightDriver(
+            headless=False,
+            viewport={"width": 1024, "height": 768},
+            browser_type="firefox",
+        )
+        params = driver.to_create_params()
+        assert params == {
+            "driver": "playwright",
+            "headless": False,
+            "viewport": {"width": 1024, "height": 768},
+            "browserType": "firefox",
+        }
+
+    def test_playwright_driver_default_browser_type_is_chromium(self):
+        assert PlaywrightDriver().to_create_params()["browserType"] == "chromium"
 
 
 class TestWebNodeServiceStartup:
@@ -111,27 +140,21 @@ class TestWebNodeServiceStartup:
         assert resp.json()["error"]["code"] == -32601
 
 
-@web_mark
-class TestWebAgentOnBrowser:
-    """完整网页 AI 操作（需要 AI Key + 已安装 Chromium）。"""
-
-    def test_goto_and_assert(self):
-        agent = MidsceneWebAgent("https://example.com")
-        try:
-            agent.ai_assert("页面包含 Example Domain 字样")
-        finally:
-            agent.destroy()
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # fixtures
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-@pytest.fixture
-def browser_agent(fixture_dummy_config: MidsceneConfig) -> Generator[MidsceneWebAgent, None, None]:
-    """浏览器控制类操作（导航/标签/视口）不触发 AI，用占位 config + 真实 Chromium 即可。"""
-    agent = MidsceneWebAgent(config=fixture_dummy_config)
+@pytest.fixture(params=["puppeteer", "playwright"])
+def browser_agent(
+        request: pytest.FixtureRequest, fixture_dummy_config: MidsceneConfig,
+) -> Generator[MidsceneWebAgent, None, None]:
+    """浏览器控制类操作（导航/标签/视口）不触发 AI，用占位 config + 真实浏览器即可。
+
+    对 puppeteer / playwright 两个驱动各跑一遍，验证两端行为一致。
+    """
+    driver = PuppeteerDriver() if request.param == "puppeteer" else PlaywrightDriver()
+    agent = MidsceneWebAgent(driver=driver, config=fixture_dummy_config)
     try:
         yield agent
     finally:
@@ -291,6 +314,45 @@ class TestPuppeteerDriverOptions:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Level 2 - PlaywrightDriver 扩展参数（真实浏览器按参数启动，对称于 Puppeteer 用例）
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@web_mark
+class TestPlaywrightDriverOptions:
+    """扩展的 PlaywrightDriver 选项（browser_type / viewport 等）应能真实透传并正常工作。"""
+
+    def test_session_starts_with_extended_options(self, fixture_dummy_config: MidsceneConfig):
+        driver = PlaywrightDriver(
+            browser_type="chromium",
+            viewport={"width": 1024, "height": 768},
+            slow_mo=1,
+            args=["--no-sandbox", "--disable-gpu"],
+            locale="zh-CN",
+        )
+        agent = MidsceneWebAgent(driver=driver, config=fixture_dummy_config)
+        try:
+            agent.goto(EXAMPLE_COM)
+            assert agent.current_title() == "Example Domain"
+        finally:
+            agent.destroy()
+
+    def test_initial_url_in_constructor(self, fixture_dummy_config: MidsceneConfig):
+        agent = MidsceneWebAgent(EXAMPLE_COM, driver=PlaywrightDriver(), config=fixture_dummy_config)
+        try:
+            assert agent.current_title() == "Example Domain"
+        finally:
+            agent.destroy()
+
+    def test_unknown_browser_type_raises(self, fixture_dummy_config: MidsceneConfig):
+        with pytest.raises(MidsceneRPCError, match="Unknown Playwright browserType"):
+            MidsceneWebAgent(
+                driver=PlaywrightDriver(browser_type="not-a-real-engine"),
+                config=fixture_dummy_config,
+            )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Level 2 - Cookie / 截图 / 对话框 / 文件上传
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -374,6 +436,39 @@ class TestWebEngineeringApis:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Level 2 - Cache 配置透传（无需 AI Key：仅验证创建/落盘链路，不验证真实命中）
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@web_mark
+class TestWebCacheConfig:
+    """cache 配置透传与 flush_cache() 链路（真实缓存命中依赖 AI 调用，不在此覆盖）。"""
+
+    def test_session_with_cache_config_and_flush(
+            self, fixture_dummy_config: MidsceneConfig, tmp_path: Path,
+    ):
+        agent = MidsceneWebAgent(
+            config=fixture_dummy_config,
+            cache={"id": "pytest-web-cache", "cacheDir": str(tmp_path)},
+        )
+        try:
+            agent.goto(EXAMPLE_COM)
+            assert agent.current_title() == "Example Domain"
+            agent.flush_cache()  # 不应抛异常，即便本次会话未产生任何缓存条目
+        finally:
+            agent.destroy()
+
+    def test_session_without_cache_still_works(self, fixture_dummy_config: MidsceneConfig):
+        """cache 省略时行为不变（默认不启用缓存）。"""
+        agent = MidsceneWebAgent(config=fixture_dummy_config)
+        try:
+            agent.goto(EXAMPLE_COM)
+            agent.flush_cache()  # 未配置 cache 时也应是安全的空操作
+        finally:
+            agent.destroy()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Level 3 - AI 实战（需要真实模型 Key）
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -381,6 +476,10 @@ class TestWebEngineeringApis:
 @web_mark
 class TestWebAiActions:
     """ai_right_click 与 instant action options 的真实模型实战。"""
+
+    def test_goto_and_assert(self, ai_web_agent: MidsceneWebAgent):
+        ai_web_agent.goto(EXAMPLE_COM)
+        ai_web_agent.ai_assert("页面包含 Example Domain 字样")
 
     def test_ai_right_click_on_context_menu_page(self, ai_web_agent: MidsceneWebAgent):
         # the-internet.herokuapp.com/context_menu

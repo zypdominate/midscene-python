@@ -6,7 +6,14 @@
  *
  * createSession 按 driver 分支：
  *   - puppeteer（默认）：puppeteer.launch 或 puppeteer.connect({browserURL}) → PuppeteerAgent(page)
- *   - playwright / bridge：占位，暂未实现。
+ *   - playwright：chromium/firefox/webkit.launch 或 chromium.connectOverCDP(endpoint)
+ *     → PlaywrightAgent(page)（仅 chromium 支持 CDP 连接）。
+ *   - bridge：占位，暂未实现。
+ *
+ * Puppeteer 与 Playwright 在标签页归属（browser vs. context）、Cookie（page vs.
+ * context）、文件上传、截图编码、视口设置等 API 形状上不同，这些差异被收敛到
+ * 下方的 `puppeteerOps` / `playwrightOps` 适配层，session 级 handler 一律通过
+ * `session.ops.xxx(...)` 调用，不再对具体驱动做 if/else。
  **/
 
 'use strict';
@@ -82,25 +89,41 @@ function extractInstantOptions(params) {
     });
 }
 
-/** 按会话保存的配置重建 PuppeteerAgent（newTab / switchTab 共用） */
-function buildPuppeteerAgentOptions(session) {
+/** 按会话保存的配置重建 Agent（newTab / switchTab 共用；两端 Agent 构造参数形状一致） */
+function buildAgentOptions(session) {
     return cleanOptions({
         aiActionContext: session.aiActionContext,
         forceSameTabNavigation: session.forceSameTabNavigation,
         enableTouchEventsInActionSpace: session.enableTouchEventsInActionSpace,
         waitForNetworkIdleTimeout: session.waitForNetworkIdleTimeout,
+        cache: session.cache,
     });
 }
 
 function createPuppeteerAgent(page, session) {
     const {PuppeteerAgent} = require('@midscene/web/puppeteer');
-    const options = buildPuppeteerAgentOptions(session);
+    const options = buildAgentOptions(session);
     return Object.keys(options).length > 0
         ? new PuppeteerAgent(page, options)
         : new PuppeteerAgent(page);
 }
 
-/** 处理原生 alert/confirm/prompt，避免阻塞 Puppeteer 后续操作 */
+function createPlaywrightAgent(page, session) {
+    const {PlaywrightAgent} = require('@midscene/web/playwright');
+    const options = buildAgentOptions(session);
+    return Object.keys(options).length > 0
+        ? new PlaywrightAgent(page, options)
+        : new PlaywrightAgent(page);
+}
+
+/** 按 session.driver 分发创建 Agent（newTab / switchTab / closeTab 共用） */
+function createAgentForSession(page, session) {
+    return session.driver === 'playwright'
+        ? createPlaywrightAgent(page, session)
+        : createPuppeteerAgent(page, session);
+}
+
+/** 处理原生 alert/confirm/prompt，避免阻塞后续操作（Puppeteer / Playwright 形状一致） */
 function attachDialogHandler(page, action = 'accept') {
     page.on('dialog', async (dialog) => {
         log(`Auto-${action} dialog: type=${dialog.type()}, message=${dialog.message()}`);
@@ -111,6 +134,90 @@ function attachDialogHandler(page, action = 'accept') {
         }
     });
 }
+
+/** goto/reload/back/forward/waitForNavigation 的默认 waitUntil 取值按驱动不同 */
+function defaultWaitUntil(driver) {
+    return driver === 'playwright' ? 'networkidle' : 'networkidle0';
+}
+
+// ─── 驱动差异适配层：标签页归属、Cookie、上传、截图、视口按驱动分别实现 ─────────
+
+const puppeteerOps = {
+    async newPage(session) {
+        return session.browser.newPage();
+    },
+    async pages(session) {
+        return session.browser.pages();
+    },
+    async getCookies(session, urls) {
+        return urls && urls.length > 0
+            ? session.page.cookies(...urls)
+            : session.page.cookies();
+    },
+    async setCookies(session, cookies) {
+        await session.page.setCookie(...cookies);
+    },
+    async clearCookies(session) {
+        const cookies = await session.page.cookies();
+        if (cookies.length > 0) {
+            await session.page.deleteCookie(...cookies);
+        }
+    },
+    async setInputFiles(session, selector, paths) {
+        const element = await session.page.$(selector);
+        if (!element) {
+            throw new Error(`No element matching selector: ${selector}`);
+        }
+        await element.uploadFile(...paths);
+    },
+    async screenshotBase64(session, fullPage) {
+        return session.page.screenshot({encoding: 'base64', fullPage: Boolean(fullPage)});
+    },
+    async setViewport(session, width, height) {
+        await session.page.setViewport({width, height});
+    },
+    async closeBrowser(session) {
+        if (session.ownsBrowser) {
+            await session.browser.close?.();
+        } else {
+            await session.browser.disconnect?.();
+        }
+    },
+};
+
+const playwrightOps = {
+    async newPage(session) {
+        return session.context.newPage();
+    },
+    async pages(session) {
+        return session.context.pages();
+    },
+    async getCookies(session, urls) {
+        return session.context.cookies(urls && urls.length > 0 ? urls : undefined);
+    },
+    async setCookies(session, cookies) {
+        await session.context.addCookies(cookies);
+    },
+    async clearCookies(session) {
+        await session.context.clearCookies();
+    },
+    async setInputFiles(session, selector, paths) {
+        await session.page.setInputFiles(selector, paths);
+    },
+    async screenshotBase64(session, fullPage) {
+        const buffer = await session.page.screenshot({fullPage: Boolean(fullPage)});
+        return buffer.toString('base64');
+    },
+    async setViewport(session, width, height) {
+        await session.page.setViewportSize({width, height});
+    },
+    async closeBrowser(session) {
+        // Playwright 的 Browser 没有 disconnect()；无论是否自己启动的浏览器，
+        // close() 都只清理本连接创建的 context/page，语义上等价于 Puppeteer 的
+        // disconnect()（不会杀掉 CDP 连接场景下用户已有的浏览器进程）。
+        await session.browser.close?.();
+    },
+};
 
 async function invokeInstant(sessionId, method, locate, params, orderedArgs = []) {
     const options = extractInstantOptions(params);
@@ -147,6 +254,7 @@ async function createPuppeteerSession(params) {
         enableTouchEventsInActionSpace,
         waitForNetworkIdleTimeout,
         dialogAction,
+        cache,
     } = params;
 
     let browser;
@@ -180,7 +288,7 @@ async function createPuppeteerSession(params) {
         await page.setExtraHTTPHeaders({'Accept-Language': locale});
     }
     if (url) {
-        await page.goto(url, {waitUntil: 'networkidle0'});
+        await page.goto(url, {waitUntil: defaultWaitUntil('puppeteer')});
     }
 
     const session = {
@@ -193,8 +301,102 @@ async function createPuppeteerSession(params) {
         enableTouchEventsInActionSpace,
         waitForNetworkIdleTimeout,
         dialogAction: resolvedDialogAction,
+        cache,
+        ops: puppeteerOps,
     };
-    session.agent = createPuppeteerAgent(page, session);
+    session.agent = createAgentForSession(page, session);
+    return session;
+}
+
+// ─── Playwright 驱动 ─────────────────────────────────────────────────────────
+
+async function createPlaywrightSession(params) {
+    const playwright = require('playwright');
+
+    const {
+        url,
+        headless,
+        viewport,
+        cdpEndpoint,
+        aiActionContext,
+        slowMo,
+        executablePath,
+        args: customArgs,
+        userAgent,
+        locale,
+        forceSameTabNavigation,
+        enableTouchEventsInActionSpace,
+        waitForNetworkIdleTimeout,
+        dialogAction,
+        cache,
+        browserType,
+    } = params;
+
+    const engineName = browserType || 'chromium';
+    const engine = playwright[engineName];
+    if (!engine) {
+        throw new Error(`Unknown Playwright browserType: ${engineName}`);
+    }
+
+    let browser;
+    let ownsBrowser = true;
+    if (cdpEndpoint) {
+        if (engineName !== 'chromium') {
+            throw new Error(
+                'Playwright CDP connection (cdp_endpoint) is only supported with browser_type="chromium"'
+            );
+        }
+        browser = await playwright.chromium.connectOverCDP(cdpEndpoint);
+        ownsBrowser = false;
+    } else {
+        const launchArgs = customArgs
+            || (engineName === 'chromium' ? ['--no-sandbox', '--disable-setuid-sandbox'] : undefined);
+        browser = await engine.launch(cleanOptions({
+            headless: headless !== false,
+            args: launchArgs,
+            slowMo,
+            executablePath,
+        }));
+    }
+
+    let context;
+    if (!ownsBrowser) {
+        // CDP 连接场景：复用浏览器已有的第一个 context，而非新建（新建的 context
+        // 在断开时会被 close() 清理，复用已有的则更贴近“接管已打开的浏览器”语义）。
+        const existingContexts = browser.contexts();
+        context = existingContexts.length > 0 ? existingContexts[0] : await browser.newContext();
+    } else {
+        context = await browser.newContext(cleanOptions({
+            viewport: viewport || null,
+            userAgent,
+            locale,
+        }));
+    }
+
+    const existingPages = context.pages();
+    const page = existingPages.length > 0 ? existingPages[0] : await context.newPage();
+    const resolvedDialogAction = dialogAction === 'dismiss' ? 'dismiss' : 'accept';
+    attachDialogHandler(page, resolvedDialogAction);
+
+    if (url) {
+        await page.goto(url, {waitUntil: defaultWaitUntil('playwright')});
+    }
+
+    const session = {
+        browser,
+        context,
+        page,
+        ownsBrowser,
+        driver: 'playwright',
+        aiActionContext,
+        forceSameTabNavigation,
+        enableTouchEventsInActionSpace,
+        waitForNetworkIdleTimeout,
+        dialogAction: resolvedDialogAction,
+        cache,
+        ops: playwrightOps,
+    };
+    session.agent = createAgentForSession(page, session);
     return session;
 }
 
@@ -204,7 +406,7 @@ async function createSessionByDriver(params) {
         return createPuppeteerSession(params);
     }
     if (driver === 'playwright') {
-        throw new Error("Playwright driver is not implemented yet (placeholder).");
+        return createPlaywrightSession(params);
     }
     if (driver === 'bridge') {
         throw new Error("Bridge driver is not implemented yet (placeholder).");
@@ -245,11 +447,7 @@ const handlers = {
             log(`Error destroying agent: ${e.message}`);
         }
         try {
-            if (session.ownsBrowser) {
-                await session.browser.close?.();
-            } else {
-                await session.browser.disconnect?.();
-            }
+            await session.ops.closeBrowser(session);
         } catch (e) {
             log(`Error closing browser: ${e.message}`);
         }
@@ -379,22 +577,26 @@ const handlers = {
     // ── Page navigation (web-specific) ───────────────────────────────────────────
 
     async goto({sessionId, url}) {
-        await getSession(sessionId).page.goto(url, {waitUntil: 'networkidle0'});
+        const session = getSession(sessionId);
+        await session.page.goto(url, {waitUntil: defaultWaitUntil(session.driver)});
         return {ok: true};
     },
 
     async back({sessionId}) {
-        await getSession(sessionId).page.goBack({waitUntil: 'networkidle0'});
+        const session = getSession(sessionId);
+        await session.page.goBack({waitUntil: defaultWaitUntil(session.driver)});
         return {ok: true};
     },
 
     async forward({sessionId}) {
-        await getSession(sessionId).page.goForward({waitUntil: 'networkidle0'});
+        const session = getSession(sessionId);
+        await session.page.goForward({waitUntil: defaultWaitUntil(session.driver)});
         return {ok: true};
     },
 
     async reload({sessionId}) {
-        await getSession(sessionId).page.reload({waitUntil: 'networkidle0'});
+        const session = getSession(sessionId);
+        await session.page.reload({waitUntil: defaultWaitUntil(session.driver)});
         return {ok: true};
     },
 
@@ -408,25 +610,26 @@ const handlers = {
     },
 
     async setViewport({sessionId, width, height}) {
-        await getSession(sessionId).page.setViewport({width, height});
+        const session = getSession(sessionId);
+        await session.ops.setViewport(session, width, height);
         return {ok: true};
     },
 
     async newTab({sessionId, url}) {
         const session = getSession(sessionId);
-        const page = await session.browser.newPage();
+        const page = await session.ops.newPage(session);
         attachDialogHandler(page, session.dialogAction || 'accept');
         if (url) {
-            await page.goto(url, {waitUntil: 'networkidle0'});
+            await page.goto(url, {waitUntil: defaultWaitUntil(session.driver)});
         }
         session.page = page;
-        session.agent = createPuppeteerAgent(page, session);
+        session.agent = createAgentForSession(page, session);
         return {ok: true};
     },
 
     async listTabs({sessionId}) {
         const session = getSession(sessionId);
-        const pages = await session.browser.pages();
+        const pages = await session.ops.pages(session);
         const tabs = await Promise.all(pages.map(async (page, index) => ({
             index,
             url: page.url(),
@@ -438,7 +641,7 @@ const handlers = {
 
     async switchTab({sessionId, index, url}) {
         const session = getSession(sessionId);
-        const pages = await session.browser.pages();
+        const pages = await session.ops.pages(session);
         let targetIndex = index;
         if (url !== null && url !== undefined) {
             targetIndex = pages.findIndex((page) => {
@@ -454,22 +657,28 @@ const handlers = {
             throw new Error(`Tab index out of range: ${index}`);
         }
         session.page = pages[targetIndex];
-        session.agent = createPuppeteerAgent(session.page, session);
+        session.agent = createAgentForSession(session.page, session);
         return {ok: true, index: targetIndex};
     },
 
     async waitForSelector({sessionId, selector, timeoutMs, visible}) {
+        const session = getSession(sessionId);
         const options = {timeout: timeoutMs ?? 30000};
         if (visible) {
-            options.visible = true;
+            if (session.driver === 'playwright') {
+                options.state = 'visible';
+            } else {
+                options.visible = true;
+            }
         }
-        await getSession(sessionId).page.waitForSelector(selector, options);
+        await session.page.waitForSelector(selector, options);
         return {ok: true};
     },
 
     async waitForNavigation({sessionId, waitUntil, timeoutMs}) {
-        await getSession(sessionId).page.waitForNavigation({
-            waitUntil: waitUntil || 'networkidle0',
+        const session = getSession(sessionId);
+        await session.page.waitForNavigation({
+            waitUntil: waitUntil || defaultWaitUntil(session.driver),
             timeout: timeoutMs ?? 30000,
         });
         return {ok: true};
@@ -496,24 +705,20 @@ const handlers = {
         if (!Array.isArray(cookies) || cookies.length === 0) {
             throw new Error('setCookies requires a non-empty cookies array');
         }
-        await getSession(sessionId).page.setCookie(...cookies);
+        const session = getSession(sessionId);
+        await session.ops.setCookies(session, cookies);
         return {ok: true};
     },
 
     async getCookies({sessionId, urls}) {
-        const page = getSession(sessionId).page;
-        const cookies = urls && urls.length > 0
-            ? await page.cookies(...urls)
-            : await page.cookies();
+        const session = getSession(sessionId);
+        const cookies = await session.ops.getCookies(session, urls);
         return {cookies};
     },
 
     async clearCookies({sessionId}) {
-        const page = getSession(sessionId).page;
-        const cookies = await page.cookies();
-        if (cookies.length > 0) {
-            await page.deleteCookie(...cookies);
-        }
+        const session = getSession(sessionId);
+        await session.ops.clearCookies(session);
         return {ok: true};
     },
 
@@ -524,18 +729,14 @@ const handlers = {
         if (!Array.isArray(paths) || paths.length === 0) {
             throw new Error('setInputFiles requires a non-empty paths array');
         }
-        const page = getSession(sessionId).page;
-        const element = await page.$(selector);
-        if (!element) {
-            throw new Error(`No element matching selector: ${selector}`);
-        }
-        await element.uploadFile(...paths);
+        const session = getSession(sessionId);
+        await session.ops.setInputFiles(session, selector, paths);
         return {ok: true};
     },
 
     async closeTab({sessionId, index}) {
         const session = getSession(sessionId);
-        const pages = await session.browser.pages();
+        const pages = await session.ops.pages(session);
         const idx = index !== null && index !== undefined
             ? index
             : pages.indexOf(session.page);
@@ -549,9 +750,9 @@ const handlers = {
         const wasActive = pageToClose === session.page;
         await pageToClose.close();
         if (wasActive) {
-            const remaining = await session.browser.pages();
+            const remaining = await session.ops.pages(session);
             session.page = remaining[Math.min(idx, remaining.length - 1)];
-            session.agent = createPuppeteerAgent(session.page, session);
+            session.agent = createAgentForSession(session.page, session);
         }
         return {ok: true};
     },
@@ -559,10 +760,8 @@ const handlers = {
     // ── Shared helpers ────────────────────────────────────────────────────────────
 
     async getScreenshot({sessionId, fullPage}) {
-        const base64 = await getSession(sessionId).page.screenshot({
-            encoding: 'base64',
-            fullPage: Boolean(fullPage),
-        });
+        const session = getSession(sessionId);
+        const base64 = await session.ops.screenshotBase64(session, fullPage);
         return {screenshot: base64};
     },
 
@@ -570,6 +769,25 @@ const handlers = {
         const session = getSession(sessionId);
         session.aiActionContext = aiActionContext;
         session.agent.setAIActContext?.(aiActionContext);
+        return {ok: true};
+    },
+
+    /**
+     * agent.flushCache() - 将缓存写入磁盘（read-only 策略下需要手动调用）。
+     * 未配置 cache 时 Midscene 会抛 "Cache is not configured"，这里按安全空操作处理，
+     * 使 flush_cache() 在任何 session 上调用都不报错。
+     */
+    async flushCache({sessionId}) {
+        const agent = getSession(sessionId).agent;
+        if (typeof agent.flushCache === 'function') {
+            try {
+                await agent.flushCache();
+            } catch (e) {
+                if (!/cache is not configured/i.test(e.message || '')) {
+                    throw e;
+                }
+            }
+        }
         return {ok: true};
     },
 

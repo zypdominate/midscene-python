@@ -51,6 +51,7 @@ const AGENT_OPTION_KEYS = [
     'aiActContext',
     'appNameMapping',
     'waitAfterAction',
+    'cache',
 ];
 
 // ====================== Logging ======================
@@ -640,6 +641,25 @@ const handlers = {
 
     async setAIActContext({sessionId, aiActionContext}) {
         getSession(sessionId).agent.setAIActContext(aiActionContext);
+        return {ok: true};
+    },
+
+    /**
+     * agent.flushCache() - 将缓存写入磁盘（read-only 策略下需要手动调用）。
+     * 未配置 cache 时 Midscene 会抛 "Cache is not configured"，这里按安全空操作处理，
+     * 使 flush_cache() 在任何 session 上调用都不报错。
+     */
+    async flushCache({sessionId}) {
+        const agent = getSession(sessionId).agent;
+        if (typeof agent.flushCache === 'function') {
+            try {
+                await agent.flushCache();
+            } catch (e) {
+                if (!/cache is not configured/i.test(e.message || '')) {
+                    throw e;
+                }
+            }
+        }
         return {ok: true};
     },
 

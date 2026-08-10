@@ -14,7 +14,7 @@
 | 模块 | 能力 | 入口 |
 |------|------|------|
 | `agent_android` | Android 自动化（ADB + `@midscene/android`） | `from midscene import MidsceneAndroidAgent` |
-| `agent_web` / `drivers` | 网页自动化（Puppeteer + `@midscene/web`） | `from midscene import MidsceneWebAgent, PuppeteerDriver` |
+| `agent_web` / `drivers` | 网页自动化（Puppeteer / Playwright + `@midscene/web`） | `from midscene import MidsceneWebAgent, PuppeteerDriver, PlaywrightDriver` |
 | 共享 | 配置与异常 | `from midscene import MidsceneConfig, MidsceneError` |
 
 > 本 README 以 Android 为主线说明；网页用法见 [网页自动化](#网页自动化)。
@@ -155,12 +155,12 @@ agent.ai_assert("搜索结果已展示")
 agent.destroy()
 ```
 
-选择 / 配置驱动：
+选择 / 配置驱动（`PuppeteerDriver` 默认，`PlaywrightDriver` 功能对等，二选一）：
 
 ```python
-from midscene import MidsceneWebAgent, PuppeteerDriver
+from midscene import MidsceneWebAgent, PuppeteerDriver, PlaywrightDriver
 
-# 有头模式 + 指定视口
+# 有头模式 + 指定视口（Puppeteer）
 agent = MidsceneWebAgent(
     "https://example.com",
     driver=PuppeteerDriver(headless=False, viewport={"width": 1440, "height": 900}),
@@ -168,11 +168,17 @@ agent = MidsceneWebAgent(
 
 # 连接已运行的 Chrome（chrome --remote-debugging-port=9222）
 agent = MidsceneWebAgent(driver=PuppeteerDriver(cdp_endpoint="http://127.0.0.1:9222"))
+
+# 改用 Playwright 驱动（首次使用自动安装 playwright + 下载 Chromium，用法与 Puppeteer 对等）
+agent = MidsceneWebAgent(
+    "https://example.com",
+    driver=PlaywrightDriver(headless=False, viewport={"width": 1440, "height": 900}),
+)
 ```
 
-网页专有方法：`goto` / `back` / `forward` / `reload` / `current_url` / `current_title`、多标签（`new_tab` / `list_tabs` / `switch_tab` / `close_tab`）、`set_viewport`、`wait_for_selector` / `wait_for_navigation`、`run_script`、Cookie（`set_cookies` / `get_cookies` / `clear_cookies`）、`set_input_files`、`get_screenshot(full_page=...)`、`ai_hover` / `ai_right_click`，以及全部跨平台 `ai_*` 方法。`PlaywrightDriver` / `BridgeDriver` 仍为占位（`from midscene.drivers import ...`，构造即 `NotImplementedError`）。
+网页专有方法：`goto` / `back` / `forward` / `reload` / `current_url` / `current_title`、多标签（`new_tab` / `list_tabs` / `switch_tab` / `close_tab`）、`set_viewport`、`wait_for_selector` / `wait_for_navigation`、`run_script`、Cookie（`set_cookies` / `get_cookies` / `clear_cookies`）、`set_input_files`、`get_screenshot(full_page=...)`、`ai_hover` / `ai_right_click`，以及全部跨平台 `ai_*` 方法。`BridgeDriver` 仍为占位（`from midscene.drivers import BridgeDriver`，构造即 `NotImplementedError`）。
 
-`PuppeteerDriver` 可用 `dialog_action="accept"|"dismiss"` 配置原生对话框处理（默认 accept）。
+`PuppeteerDriver` / `PlaywrightDriver` 均可用 `dialog_action="accept"|"dismiss"` 配置原生对话框处理（默认 accept）。`PlaywrightDriver` 额外支持 `browser_type="chromium"|"firefox"|"webkit"`（默认 `chromium`，`npm install` 会自动下载；`firefox` / `webkit` 需自行先执行 `npx playwright install firefox`/`webkit`）。
 
 ---
 
@@ -296,6 +302,31 @@ agent = MidsceneAndroidAgent("emulator-5556", config)
 | `MIDSCENE_MODEL_API_KEY` | ✅ | API Key |
 | `MIDSCENE_MODEL_NAME` | ✅ | 模型名称 |
 | `MIDSCENE_MODEL_FAMILY` | ❌ | 模型家族 |
+
+### 缓存配置（Cache）
+
+Android / Web 均支持 Midscene 的规划与定位缓存，命中时可跳过重复的 AI 调用：
+
+```python
+from midscene import MidsceneAndroidAgent, MidsceneWebAgent
+
+# Android：作为额外选项传入（snake_case 会自动透传给底层 AndroidAgent）
+android_agent = MidsceneAndroidAgent(
+    "emulator-5556",
+    cache={"id": "my-android-cache", "strategy": "read-write"},
+)
+
+# Web：构造函数显式参数
+web_agent = MidsceneWebAgent(
+    "https://example.com",
+    cache={"id": "my-web-cache", "strategy": "read-write"},
+)
+
+# read-only 策略下缓存不会自动落盘，需要显式调用
+web_agent.flush_cache()
+```
+
+`cache.strategy` 支持 `"read-write"`（默认）、`"read-only"`、`"write-only"`；`cache.cacheDir` 可自定义缓存文件存放目录。未配置 `cache` 时调用 `flush_cache()` 是安全的空操作。
 
 ---
 
@@ -507,7 +538,7 @@ src/midscene/
 ├── exceptions.py          # 公开异常体系
 ├── agent_android.py       # MidsceneAndroidAgent(BaseAgent) + 设备/系统方法
 ├── agent_web.py           # MidsceneWebAgent(BaseAgent) + 网页导航/等待/脚本执行
-├── drivers.py             # PuppeteerDriver（实现）+ Playwright/Bridge（占位）
+├── drivers.py             # PuppeteerDriver / PlaywrightDriver（实现）+ Bridge（占位）
 ├── py.typed
 ├── _internal/             # 私有实现（非公共 API，可能随版本变动）
 │   ├── node_bootstrap.py  # 首次运行从 nodejs.org 下载 Node/npm

@@ -34,12 +34,25 @@ class MidsceneWebAgent(BaseAgent):
             url: str | None = None,
             driver: WebDriver | None = None,
             config: MidsceneConfig | None = None,
+            *,
+            cache: dict[str, Any] | None = None,
     ):
+        """创建 Web Agent 会话。
+
+        Args:
+            url: 初始导航地址，可选。
+            driver: Web 驱动实例，默认 :class:`PuppeteerDriver`。
+            config: Midscene 模型配置，默认从环境变量读取。
+            cache: Midscene 缓存配置，如 ``{"id": "my-cache", "strategy": "read-write"}``。
+                省略或传 ``None`` 表示不启用缓存。
+        """
         self._driver = driver or PuppeteerDriver()
         self._url = url
         create_params: dict[str, Any] = self._driver.to_create_params()
         if url:
             create_params["url"] = url
+        if cache:
+            create_params["cache"] = cache
         super().__init__(config, create_params=create_params)
 
     def _on_session_created(self, result: dict[str, Any]) -> None:

@@ -39,7 +39,7 @@ from .agent_android import (
 )
 from .agent_web import MidsceneWebAgent
 from .config import MidsceneConfig
-from .drivers import PuppeteerDriver, WebDriver
+from .drivers import PlaywrightDriver, PuppeteerDriver, WebDriver
 from .exceptions import (
     MidsceneConfigError,
     MidsceneError,
@@ -52,7 +52,7 @@ from .exceptions import (
 # - midscene._internal.base_agent.BaseAgent
 # - midscene._internal.node_service.NodeServiceManager
 # - midscene._internal.runtime.ServiceSpec
-# - midscene.drivers.PlaywrightDriver / BridgeDriver（占位，构造即报错）
+# - midscene.drivers.BridgeDriver（占位，构造即报错）
 # - midscene.agent_android.UIObserver
 
 __all__ = [
@@ -64,6 +64,7 @@ __all__ = [
     "MidsceneNodeServiceError",
     "MidsceneRPCError",
     "MidsceneSetupError",
+    "PlaywrightDriver",
     "PuppeteerDriver",
     "WebDriver",
     "get_connected_devices",

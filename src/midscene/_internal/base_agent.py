@@ -264,6 +264,14 @@ class BaseAgent:
         """返回当前 agent 会话状态。"""
         return self._rpc("getStatus")
 
+    def flush_cache(self) -> None:
+        """将缓存写入磁盘。
+
+        ``cache.strategy == "read-only"`` 时缓存不会自动落盘，需要显式调用；
+        其余策略下调用是安全的空操作等价物（幂等）。
+        """
+        self._rpc("flushCache")
+
     # ── Lifecycle ────────────────────────────────────────────────────────────────
 
     def destroy(self) -> None:

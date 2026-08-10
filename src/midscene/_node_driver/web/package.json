@@ -9,6 +9,9 @@
   },
   "dependencies": {
     "@midscene/web": "1.10.10",
-    "puppeteer": "24.43.1"
+    "puppeteer": "24.43.1",
+    "playwright": "1.62.1",
+    "@playwright/browser-chromium": "1.62.1",
+    "@playwright/test": "1.62.1"
   }
 }
