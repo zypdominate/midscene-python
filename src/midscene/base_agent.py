@@ -1,8 +1,8 @@
 """
 BaseAgent：跨平台共享的 AI 操作接口。
 
-android / web 平台包各自继承 :class:`BaseAgent`，复用这里的 RPC 通道与
-全部跨平台 ``ai_*`` 方法，仅需提供：
+android / web 平台各自继承 :class:`BaseAgent`，复用这里的 RPC 通道与全部跨平台
+``ai_*`` 方法，仅需提供：
 
 - 类属性 ``SERVICE_SPEC``（指向各自的 Node 服务）；
 - ``createSession`` 的平台参数（构造时通过 ``create_params`` 传入）；
@@ -14,18 +14,20 @@ from __future__ import annotations
 import logging
 from typing import Any, ClassVar
 
-from ..config import MidsceneConfig
-from ..exceptions import MidsceneError
-from .node_service import NodeServiceManager
-from .runtime import ServiceSpec
+from .config import MidsceneConfig
+from .exceptions import MidsceneError
+from .node_runtime import ServiceSpec
+from .node_service import get_service
 
 logger = logging.getLogger("midscene.agent")
 
-_DEFAULT_TIMEOUT = 120
+DEFAULT_TIMEOUT = 120
 
 # Instant action 可选参数：Python snake_case → RPC camelCase
-_INSTANT_OPTION_ALIASES: dict[str, str] = {
+INSTANT_OPTION_ALIASES: dict[str, str] = {
     "deep_locate": "deepLocate",
+    # instant action 没有 deepThink，只有 deepLocate；保留同名是为了让调用方在
+    # ai_* 与 ai_action 之间用同一套关键字（语义差别见 ai_action 的 deep_think）。
     "deep_think": "deepLocate",
     "xpath": "xpath",
     "cacheable": "cacheable",
@@ -33,7 +35,7 @@ _INSTANT_OPTION_ALIASES: dict[str, str] = {
 }
 
 # aiAct 可选参数：Python snake_case → RPC camelCase
-_AI_ACT_OPTION_ALIASES: dict[str, str] = {
+AI_ACT_OPTION_ALIASES: dict[str, str] = {
     "cacheable": "cacheable",
     "deep_think": "deepThink",
     "deep_locate": "deepLocate",
@@ -48,7 +50,7 @@ class BaseAgent:
     SERVICE_SPEC: ClassVar[ServiceSpec]
 
     #: RPC 默认超时（秒）
-    DEFAULT_TIMEOUT: ClassVar[int] = _DEFAULT_TIMEOUT
+    DEFAULT_TIMEOUT: ClassVar[int] = DEFAULT_TIMEOUT
 
     def __init__(
             self,
@@ -63,21 +65,21 @@ class BaseAgent:
         self._closed = False
         self._session_id: str | None = None
         self._config = config or MidsceneConfig.from_env()
-        self._node_manager = NodeServiceManager.get(self.SERVICE_SPEC, self._config)
-        self._node_manager.ensure_started()
+        self._service = get_service(self.SERVICE_SPEC, self._config)
+        self._service.ensure_started()
 
         params: dict[str, Any] = dict(create_params or {})
         if self._config.ai_action_context and "aiActionContext" not in params:
             params["aiActionContext"] = self._config.ai_action_context
 
-        result = self._rpc("createSession", **params)
+        result = self.rpc("createSession", **params)
         self._session_id = result["sessionId"]
-        self._on_session_created(result)
+        self.on_session_created(result)
 
-    def _on_session_created(self, result: dict[str, Any]) -> None:
+    def on_session_created(self, result: dict[str, Any]) -> None:
         """子类钩子：会话创建后保存平台相关信息（如 deviceId）。"""
 
-    # ── Context manager ──────────────────────────────────────────────────────────
+    # ── Context manager ────────────────────────────────────────────────────────
 
     def __enter__(self):
         return self
@@ -85,44 +87,44 @@ class BaseAgent:
     def __exit__(self, *_: Any) -> None:
         self.destroy()
 
-    # ── Internal RPC ─────────────────────────────────────────────────────────────
+    # ── RPC ────────────────────────────────────────────────────────────────────
 
-    def _rpc(self, method: str, *, timeout: int | None = None, **params: Any) -> dict[str, Any]:
+    def rpc(self, method: str, *, timeout: int | None = None, **params: Any) -> dict[str, Any]:
         if self._closed:
             raise MidsceneError("Agent has been destroyed; create a new agent instance")
 
         if self._session_id is not None and method != "createSession":
             params["sessionId"] = self._session_id
 
-        return self._node_manager.rpc(
+        return self._service.rpc(
             method,
             timeout=timeout if timeout is not None else self.DEFAULT_TIMEOUT,
             **params,
         )
 
     @staticmethod
-    def _pack_instant_options(**options: Any) -> dict[str, Any]:
+    def pack_instant_options(**options: Any) -> dict[str, Any]:
         """将 instant action 可选参数打包为 RPC camelCase 字段。"""
         packed: dict[str, Any] = {}
         for key, value in options.items():
             if value is None:
                 continue
-            rpc_key = _INSTANT_OPTION_ALIASES.get(key, key)
+            rpc_key = INSTANT_OPTION_ALIASES.get(key, key)
             packed[rpc_key] = value
         return packed
 
     @staticmethod
-    def _pack_ai_act_options(**options: Any) -> dict[str, Any]:
+    def pack_ai_act_options(**options: Any) -> dict[str, Any]:
         """将 aiAct 可选参数打包为 RPC camelCase 字段。"""
         packed: dict[str, Any] = {}
         for key, value in options.items():
             if value is None:
                 continue
-            rpc_key = _AI_ACT_OPTION_ALIASES.get(key, key)
+            rpc_key = AI_ACT_OPTION_ALIASES.get(key, key)
             packed[rpc_key] = value
         return packed
 
-    # ── AI actions ───────────────────────────────────────────────────────────────
+    # ── AI actions ─────────────────────────────────────────────────────────────
 
     def ai_action(self, prompt: str, **options: Any) -> None:
         """AI 自动规划并执行（官方 ``aiAct`` / ``ai``）。
@@ -132,21 +134,21 @@ class BaseAgent:
             **options: 可选 ``cacheable`` / ``deep_think`` / ``deep_locate`` /
                 ``context`` 等。
         """
-        self._rpc("aiAct", prompt=prompt, **self._pack_ai_act_options(**options))
+        self.rpc("aiAct", prompt=prompt, **self.pack_ai_act_options(**options))
 
     def ai_tap(self, locate: str, **options: Any) -> None:
-        self._rpc("aiTap", locate=locate, **self._pack_instant_options(**options))
+        self.rpc("aiTap", locate=locate, **self.pack_instant_options(**options))
 
     def ai_input(self, locate: str, value: str, **options: Any) -> None:
-        self._rpc(
+        self.rpc(
             "aiInput",
             locate=locate,
             value=value,
-            **self._pack_instant_options(**options),
+            **self.pack_instant_options(**options),
         )
 
     def ai_clear_input(self, locate: str, **options: Any) -> None:
-        self._rpc("aiClearInput", locate=locate, **self._pack_instant_options(**options))
+        self.rpc("aiClearInput", locate=locate, **self.pack_instant_options(**options))
 
     def ai_scroll(
             self,
@@ -176,17 +178,17 @@ class BaseAgent:
                 "ScrollToLeft": "scrollToLeft",
             }
             scroll_type = scroll_type_map.get(scroll_type, scroll_type)
-        self._rpc(
+        self.rpc(
             "aiScroll",
             locate=locate,
             direction=direction,
             scrollType=scroll_type,
             distance=distance_value,
-            **self._pack_instant_options(**options),
+            **self.pack_instant_options(**options),
         )
 
     def ai_double_click(self, locate: str, **options: Any) -> None:
-        self._rpc("aiDoubleClick", locate=locate, **self._pack_instant_options(**options))
+        self.rpc("aiDoubleClick", locate=locate, **self.pack_instant_options(**options))
 
     def ai_keyboard_press(
             self,
@@ -194,34 +196,34 @@ class BaseAgent:
             locate: str | None = None,
             **options: Any,
     ) -> None:
-        self._rpc(
+        self.rpc(
             "aiKeyboardPress",
             locate=locate,
             keyName=key_name,
-            **self._pack_instant_options(**options),
+            **self.pack_instant_options(**options),
         )
 
     def ai_ask(self, prompt: str) -> Any:
-        return self._rpc("aiAsk", prompt=prompt).get("data")
+        return self.rpc("aiAsk", prompt=prompt).get("data")
 
     def ai_query(self, data_demand: Any) -> Any:
-        return self._rpc("aiQuery", dataDemand=data_demand).get("data")
+        return self.rpc("aiQuery", dataDemand=data_demand).get("data")
 
     def ai_boolean(self, prompt: str) -> bool:
-        return bool(self._rpc("aiBoolean", prompt=prompt).get("data"))
+        return bool(self.rpc("aiBoolean", prompt=prompt).get("data"))
 
     def ai_number(self, prompt: str) -> Any:
-        return self._rpc("aiNumber", prompt=prompt).get("data")
+        return self.rpc("aiNumber", prompt=prompt).get("data")
 
     def ai_string(self, prompt: str) -> str:
-        data = self._rpc("aiString", prompt=prompt).get("data")
+        data = self.rpc("aiString", prompt=prompt).get("data")
         return "" if data is None else str(data)
 
     def ai_locate(self, locate_prompt: str) -> Any:
-        return self._rpc("aiLocate", locate=locate_prompt).get("data")
+        return self.rpc("aiLocate", locate=locate_prompt).get("data")
 
     def ai_assert(self, assertion: str) -> None:
-        result = self._rpc("aiAssert", assertion=assertion)
+        result = self.rpc("aiAssert", assertion=assertion)
         if not result.get("pass"):
             reason = result.get("reason", "")
             msg = f"AI assertion failed: {assertion!r}"
@@ -231,14 +233,14 @@ class BaseAgent:
 
     def ai_wait_for(self, assertion: str, timeout_ms: int = 15000) -> None:
         rpc_timeout = max(self.DEFAULT_TIMEOUT, timeout_ms // 1000 + 10)
-        self._rpc(
+        self.rpc(
             "aiWaitFor",
             timeout=rpc_timeout,
             assertion=assertion,
             timeoutMs=timeout_ms,
         )
 
-    # ── Shared helpers ───────────────────────────────────────────────────────────
+    # ── Shared helpers ─────────────────────────────────────────────────────────
 
     def get_screenshot(self, *, full_page: bool = False) -> str:
         """获取当前界面的 base64 截图。
@@ -246,23 +248,23 @@ class BaseAgent:
         Args:
             full_page: 仅 Web 有效；为 True 时截取整页，Android 会忽略该参数。
         """
-        return self._rpc("getScreenshot", fullPage=full_page).get("screenshot", "")
+        return self.rpc("getScreenshot", fullPage=full_page).get("screenshot", "")
 
     def set_ai_act_context(self, ai_action_context: str) -> None:
         """设置后续 AI 操作的上下文。"""
-        self._rpc("setAIActContext", aiActionContext=ai_action_context)
+        self.rpc("setAIActContext", aiActionContext=ai_action_context)
 
     def run_yaml(self, yaml_content: str) -> Any:
         """运行 Midscene YAML 脚本。"""
-        return self._rpc("runYaml", yamlContent=yaml_content).get("result")
+        return self.rpc("runYaml", yamlContent=yaml_content).get("result")
 
     def get_report_file(self) -> str | None:
         """返回当前 agent 的报告文件路径（如有）。"""
-        return self._rpc("getReportFile").get("reportPath")
+        return self.rpc("getReportFile").get("reportPath")
 
     def get_status(self) -> dict[str, Any]:
         """返回当前 agent 会话状态。"""
-        return self._rpc("getStatus")
+        return self.rpc("getStatus")
 
     def flush_cache(self) -> None:
         """将缓存写入磁盘。
@@ -270,16 +272,16 @@ class BaseAgent:
         ``cache.strategy == "read-only"`` 时缓存不会自动落盘，需要显式调用；
         其余策略下调用是安全的空操作等价物（幂等）。
         """
-        self._rpc("flushCache")
+        self.rpc("flushCache")
 
-    # ── Lifecycle ────────────────────────────────────────────────────────────────
+    # ── Lifecycle ──────────────────────────────────────────────────────────────
 
     def destroy(self) -> None:
         if self._closed:
             return
         if self._session_id:
             try:
-                self._rpc("destroySession", sessionId=self._session_id)
+                self.rpc("destroySession", sessionId=self._session_id)
             except Exception as e:
                 logger.warning("Error destroying session %s: %s", self._session_id, e)
         self._session_id = None

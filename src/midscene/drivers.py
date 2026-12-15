@@ -9,25 +9,26 @@ Web 自动化驱动抽象。
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 
-class WebDriver:
-    """Web 驱动基类。"""
+class WebDriver(Protocol):
+    """Web 驱动协议：只要能给出 ``createSession`` 参数就算一个驱动。
 
-    #: 驱动标识，传给 Node 服务用于分支选择
-    driver_name: str = ""
+    结构化类型，不要求继承；自定义驱动实现 ``to_create_params`` 即可直接传给
+    :class:`~midscene.MidsceneWebAgent`。
+    """
 
     def to_create_params(self) -> dict[str, Any]:
-        raise NotImplementedError
+        ...
 
 
-def _omit_none(params: dict[str, Any]) -> dict[str, Any]:
+def omit_none(params: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in params.items() if v is not None}
 
 
 @dataclass
-class PuppeteerDriver(WebDriver):
+class PuppeteerDriver:
     """Puppeteer 驱动（默认）。
 
     Args:
@@ -63,7 +64,7 @@ class PuppeteerDriver(WebDriver):
     driver_name = "puppeteer"
 
     def to_create_params(self) -> dict[str, Any]:
-        return _omit_none({
+        return omit_none({
             "driver": self.driver_name,
             "headless": self.headless,
             "viewport": self.viewport,
@@ -81,7 +82,7 @@ class PuppeteerDriver(WebDriver):
 
 
 @dataclass
-class PlaywrightDriver(WebDriver):
+class PlaywrightDriver:
     """Playwright 驱动，功能对齐 :class:`PuppeteerDriver`。
 
     Args:
@@ -122,7 +123,7 @@ class PlaywrightDriver(WebDriver):
     driver_name = "playwright"
 
     def to_create_params(self) -> dict[str, Any]:
-        return _omit_none({
+        return omit_none({
             "driver": self.driver_name,
             "headless": self.headless,
             "viewport": self.viewport,
@@ -141,7 +142,7 @@ class PlaywrightDriver(WebDriver):
 
 
 @dataclass
-class BridgeDriver(WebDriver):
+class BridgeDriver:
     """Bridge 模式驱动：通过 Midscene Chrome 扩展接管用户桌面上已打开的 Chrome/Edge。
 
     与 :class:`PuppeteerDriver` / :class:`PlaywrightDriver` 不同，Bridge 模式**不会**
@@ -212,7 +213,7 @@ class BridgeDriver(WebDriver):
             )
 
     def to_create_params(self) -> dict[str, Any]:
-        return _omit_none({
+        return omit_none({
             "driver": self.driver_name,
             "bridgeMode": self.mode,
             "allowRemoteAccess": self.allow_remote_access,

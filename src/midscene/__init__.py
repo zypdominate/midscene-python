@@ -49,10 +49,10 @@ from .exceptions import (
 )
 
 # 仍可从子模块导入的扩展点（不列入 ``__all__``，避免暗示为稳定公共 API）：
-# - midscene._internal.base_agent.BaseAgent
-# - midscene._internal.node_service.NodeServiceManager
-# - midscene._internal.runtime.ServiceSpec
-# - midscene.drivers.BridgeDriver（占位，构造即报错）
+# - midscene.base_agent.BaseAgent
+# - midscene.node_service.NodeService / get_service
+# - midscene.node_runtime.ServiceSpec
+# - midscene.drivers.BridgeDriver（占位，Node 侧未实现）
 # - midscene.agent_android.UIObserver
 
 __all__ = [

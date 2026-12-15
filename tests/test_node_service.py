@@ -15,22 +15,21 @@ from pathlib import Path
 import pytest
 import requests
 
-from midscene import MidsceneConfig
-from midscene._internal import node_bootstrap, runtime
-from midscene._internal.node_service import NodeServiceManager
+from midscene import MidsceneConfig, node_runtime
 from midscene.agent_android import ANDROID_SERVICE_SPEC
 from midscene.exceptions import MidsceneConfigError
+from midscene.node_service import NodeService, get_service, reset_service
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
 
-def get_node_service(config: MidsceneConfig) -> NodeServiceManager:
-    return NodeServiceManager.get(ANDROID_SERVICE_SPEC, config)
+def get_node_service(config: MidsceneConfig) -> NodeService:
+    return get_service(ANDROID_SERVICE_SPEC, config)
 
 
 def _reset_singleton():
     """每个测试前重置 Android Node 服务实例，避免状态污染。"""
-    NodeServiceManager.reset(ANDROID_SERVICE_SPEC.name)
+    reset_service(ANDROID_SERVICE_SPEC.name)
 
 
 # ── Tests ──────────────────────────────────────────────────────────────────────
@@ -40,7 +39,7 @@ class TestNodeBinary:
     """验证缓存中的 Node 二进制可用，且不依赖系统 node。"""
 
     def test_node_bin_exists(self):
-        path = runtime.get_node_bin()
+        path = node_runtime.get_node_bin()
         assert path.exists(), f"Node binary not found: {path}"
         print(f"\n  Node binary : {path}")
         print(f"  Size        : {path.stat().st_size // 1024 // 1024} MB")
@@ -49,8 +48,8 @@ class TestNodeBinary:
         """Node 路径必须在 ~/.midscene/node_runtime/bin 下。"""
         import shutil
 
-        cached = runtime.get_node_bin()
-        assert cached.parent.resolve() == node_bootstrap.NODE_RUNTIME_BIN.resolve()
+        cached = node_runtime.get_node_bin()
+        assert cached.parent.resolve() == node_runtime.NODE_RUNTIME_BIN.resolve()
 
         system_node = shutil.which("node")
         if system_node:
@@ -63,7 +62,7 @@ class TestNodeBinary:
     def test_node_bin_executable(self):
         import subprocess
 
-        node = runtime.get_node_bin()
+        node = node_runtime.get_node_bin()
         result = subprocess.run(
             [str(node), "--version"],
             capture_output=True,
@@ -79,8 +78,8 @@ class TestNodeBinary:
         """make_node_env 必须把 Node 缓存目录放在 PATH 最前面。"""
         import platform as _platform
 
-        node_bin = runtime.get_node_bin()
-        env = runtime.make_node_env(node_bin)
+        node_bin = node_runtime.get_node_bin()
+        env = node_runtime.make_node_env(node_bin)
         sep = ";" if _platform.system().lower() == "windows" else ":"
         first_path = env["PATH"].split(sep)[0]
 
@@ -96,19 +95,19 @@ class TestNpmInstall:
     """验证 npm install 能正常执行（首次或已有缓存）。"""
 
     def test_npm_cli_exists(self):
-        path = runtime.get_npm_cli()
+        path = node_runtime.get_npm_cli()
         assert path.exists(), f"npm-cli.js not found: {path}"
         print(f"\n  npm-cli.js: {path}")
 
     def test_ensure_node_service_idempotent(self):
-        """多次调用 runtime.ensure_node_service 应该幂等（第二次直接跳过）。"""
-        node_bin = runtime.get_node_bin()
+        """多次调用 node_runtime.ensure_node_service 应该幂等（第二次直接跳过）。"""
+        node_bin = node_runtime.get_node_bin()
         t0 = time.monotonic()
-        runtime.ensure_node_service(ANDROID_SERVICE_SPEC, node_bin)
+        node_runtime.ensure_node_service(ANDROID_SERVICE_SPEC, node_bin)
         elapsed_first = time.monotonic() - t0
 
         t1 = time.monotonic()
-        runtime.ensure_node_service(ANDROID_SERVICE_SPEC, node_bin)
+        node_runtime.ensure_node_service(ANDROID_SERVICE_SPEC, node_bin)
         elapsed_second = time.monotonic() - t1
 
         assert elapsed_second < 1.0, (
@@ -119,8 +118,8 @@ class TestNpmInstall:
 
     def test_node_service_files_exist_after_install(self):
         """npm install 完成后，node_modules/@midscene/android 应存在。"""
-        node_bin = runtime.get_node_bin()
-        runtime.ensure_node_service(ANDROID_SERVICE_SPEC, node_bin)
+        node_bin = node_runtime.get_node_bin()
+        node_runtime.ensure_node_service(ANDROID_SERVICE_SPEC, node_bin)
 
         midscene_pkg = ANDROID_SERVICE_SPEC.cache_dir / "node_modules" / "@midscene" / "android"
         assert midscene_pkg.exists(), (

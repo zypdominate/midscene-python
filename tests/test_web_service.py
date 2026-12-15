@@ -41,20 +41,20 @@ import pytest
 import requests
 
 from midscene import MidsceneConfig, MidsceneWebAgent, PlaywrightDriver, PuppeteerDriver
-from midscene._internal.node_service import NodeServiceManager
 from midscene.agent_web import WEB_SERVICE_SPEC
 from midscene.drivers import BridgeDriver
 from midscene.exceptions import MidsceneError, MidsceneRPCError
+from midscene.node_service import NodeService, get_service, reset_service
 
 web_mark = pytest.mark.web
 
 
-def _get_service(config: MidsceneConfig) -> NodeServiceManager:
-    return NodeServiceManager.get(WEB_SERVICE_SPEC, config)
+def _get_service(config: MidsceneConfig) -> NodeService:
+    return get_service(WEB_SERVICE_SPEC, config)
 
 
 def _reset_service() -> None:
-    NodeServiceManager.reset(WEB_SERVICE_SPEC.name)
+    reset_service(WEB_SERVICE_SPEC.name)
 
 
 # 业界常用的公开 Web 自动化测试站点

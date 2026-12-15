@@ -7,14 +7,13 @@ from typing import Any
 
 import pytest
 
-from midscene import MidsceneConfig
-from midscene._internal import node_bootstrap
+from midscene import MidsceneConfig, node_runtime
 
 
 @pytest.fixture(scope="session", autouse=True)
 def ensure_node_runtime_once() -> None:
     """Session 级：首次测试前下载 Node/npm 到 ~/.midscene/node_runtime/。"""
-    node_bootstrap.ensure_node_runtime()
+    node_runtime.ensure_node_runtime()
 
 
 @pytest.fixture(scope="module")

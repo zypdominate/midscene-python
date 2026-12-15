@@ -19,18 +19,18 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from midscene._internal import node_bootstrap  # noqa: E402
+from midscene import node_runtime  # noqa: E402
 
 
 def fetch_npm_only(platform_key: str, version: str) -> None:
-    node_bin = node_bootstrap.node_binary_path(
-        node_bootstrap.NODE_RUNTIME_BIN, platform_key
+    node_bin = node_runtime.node_binary_path(
+        node_runtime.NODE_RUNTIME_BIN, platform_key
     )
     if not node_bin.exists():
         print(f"  Node binary missing, downloading with npm: {node_bin.name}")
-    node_bootstrap.install_node_runtime(
-        node_bootstrap.NODE_RUNTIME_BIN,
-        node_bootstrap.NODE_RUNTIME_NPM,
+    node_runtime.install_node_runtime(
+        node_runtime.NODE_RUNTIME_BIN,
+        node_runtime.NODE_RUNTIME_NPM,
         platform_key,
         version,
         extract_npm=True,
@@ -44,10 +44,10 @@ def fetch_node_binary(
     extract_npm: bool,
     force_npm: bool,
 ) -> None:
-    bin_dir = node_bootstrap.NODE_RUNTIME_BIN
-    npm_dir = node_bootstrap.NODE_RUNTIME_NPM
-    node_bin = node_bootstrap.node_binary_path(bin_dir, platform_key)
-    npm_cli = node_bootstrap.npm_cli_path(npm_dir)
+    bin_dir = node_runtime.NODE_RUNTIME_BIN
+    npm_dir = node_runtime.NODE_RUNTIME_NPM
+    node_bin = node_runtime.node_binary_path(bin_dir, platform_key)
+    npm_cli = node_runtime.npm_cli_path(npm_dir)
 
     if node_bin.exists() and npm_cli.exists() and not force_npm and not extract_npm:
         print(f"  ✓ Already present: {node_bin.name}")
@@ -56,7 +56,7 @@ def fetch_node_binary(
     if force_npm and npm_dir.exists():
         print("  Replacing cached npm (--force-npm)")
 
-    node_bootstrap.install_node_runtime(
+    node_runtime.install_node_runtime(
         bin_dir,
         npm_dir,
         platform_key,
@@ -69,11 +69,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--node-version",
-        default=node_bootstrap.DEFAULT_NODE_VERSION,
+        default=node_runtime.DEFAULT_NODE_VERSION,
     )
     parser.add_argument(
         "--platform",
-        choices=list(node_bootstrap.PLATFORMS.keys()),
+        choices=list(node_runtime.PLATFORMS.keys()),
         default=None,
         help="Download target platform (default: current platform only)",
     )
@@ -92,12 +92,12 @@ def main() -> None:
     platforms = (
         [args.platform]
         if args.platform
-        else [node_bootstrap.detect_current_platform()]
+        else [node_runtime.detect_current_platform()]
     )
-    npm_platform = args.platform or node_bootstrap.detect_current_platform()
+    npm_platform = args.platform or node_runtime.detect_current_platform()
 
     print(f"Node.js version : {args.node_version}")
-    print(f"Cache dir       : {node_bootstrap.NODE_RUNTIME_CACHE}")
+    print(f"Cache dir       : {node_runtime.NODE_RUNTIME_CACHE}")
     print()
 
     if args.npm_only:
@@ -122,12 +122,12 @@ def main() -> None:
             print(f"[npm via {npm_platform}]")
             fetch_npm_only(npm_platform, args.node_version)
 
-    node_file = node_bootstrap.node_binary_path(
-        node_bootstrap.NODE_RUNTIME_BIN, npm_platform
+    node_file = node_runtime.node_binary_path(
+        node_runtime.NODE_RUNTIME_BIN, npm_platform
     )
     if node_file.exists():
         print("[verify]")
-        node_bootstrap.verify_npm(node_file, node_bootstrap.NODE_RUNTIME_NPM)
+        node_runtime.verify_npm(node_file, node_runtime.NODE_RUNTIME_NPM)
         print("  ✓ npm verification OK")
 
     print("\nDone.")

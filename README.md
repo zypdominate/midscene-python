@@ -536,18 +536,15 @@ src/midscene/
 ├── __init__.py            # 顶层导出（MidsceneAndroidAgent / MidsceneWebAgent / 驱动 / 异常 …）
 ├── config.py              # MidsceneConfig（环境变量 / .env 支持）
 ├── exceptions.py          # 公开异常体系
+├── base_agent.py          # BaseAgent：跨平台 ai_* 方法 + RPC 通道
 ├── agent_android.py       # MidsceneAndroidAgent(BaseAgent) + 设备/系统方法
 ├── agent_web.py           # MidsceneWebAgent(BaseAgent) + 网页导航/等待/脚本执行
 ├── drivers.py             # PuppeteerDriver / PlaywrightDriver（实现）+ Bridge（占位）
+├── node_runtime.py        # Node/npm 下载、缓存失效判定、npm install、ServiceSpec
+├── node_service.py        # NodeService（子进程 + JSON-RPC）与进程级注册表
+├── pytest_plugin.py       # pytest11 入口：fixture + 失败截图/报告
 ├── py.typed
-├── _internal/             # 私有实现（非公共 API，可能随版本变动）
-│   ├── node_bootstrap.py  # 首次运行从 nodejs.org 下载 Node/npm
-│   ├── runtime.py         # ServiceSpec + 按平台参数化的 npm install / 缓存
-│   ├── node_service.py    # NodeServiceManager（按 spec 名称多实例）
-│   ├── base_agent.py      # BaseAgent（跨平台 ai_* 方法 + RPC）
-│   ├── _pytest_plugin.py  # midscene_android_agent / midscene_web_agent fixture + pytest11 入口
-│   └── _pytest_support.py # pytest 插件共享逻辑（失败截图/报告）
-└── _node_driver/
+└── node_services/         # Node 侧服务源码（非公共 API）
     ├── android/             # package.json(@midscene/android) + service.js
     └── web/                 # package.json(@midscene/web + puppeteer) + service.js
 

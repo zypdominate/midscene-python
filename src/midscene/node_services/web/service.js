@@ -2,7 +2,7 @@
  * midscene-web Node.js RPC Service
  *
  * 作为 Python 侧 MidsceneWebAgent 的后端，通过 JSON-RPC 2.0 over HTTP 通信。
- * 由 Python 的 NodeServiceManager 启动，进程级单例，支持多 session 并发。
+ * 由 Python 的 NodeService 启动，进程级单例，支持多 session 并发。
  *
  * createSession 按 driver 分支：
  *   - puppeteer（默认）：puppeteer.launch 或 puppeteer.connect({browserURL}) → PuppeteerAgent(page)

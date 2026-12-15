@@ -56,9 +56,9 @@ flowchart TD
 | --- | --- |
 | `MidsceneAndroidAgent` | Python 侧 Android API 入口，提供 AI 操作与设备控制能力 |
 | `MidsceneWebAgent` | Python 侧 Web API 入口，提供页面导航、多标签、Cookie、文件上传等能力 |
-| `NodeServiceManager` | Node 子进程生命周期、注册表与 RPC 调度 |
+| `NodeService` | Node 子进程生命周期与 RPC 调度（进程级注册表在 `node_service` 模块） |
 | `service.js` | Node 微服务，代理 Midscene Android / Web 能力 |
-| `node_bootstrap` | 首次运行时下载 Node/npm 并写入本地缓存 |
+| `node_runtime` | 首次运行时下载 Node/npm、判定缓存失效、执行 npm install |
 
 **设计选择：**
 
@@ -163,14 +163,13 @@ src/midscene/
 ├── __init__.py        # 顶层导出：MidsceneAndroidAgent / MidsceneWebAgent / Config / 异常
 ├── agent_android.py   # Android 侧 API 入口
 ├── agent_web.py      # Web 侧 API 入口
+├── base_agent.py     # 跨平台共享的 AI 操作接口 + RPC 通道
 ├── config.py         # 配置加载与校验
-├── drivers.py        # Web 驱动抽象
-├── _internal/
-│   ├── base_agent.py    # 跨平台共享的 AI 操作接口
-│   ├── node_service.py  # Node 子进程与 JSON-RPC 调度
-│   ├── node_bootstrap.py# Node/npm 下载与缓存
-│   └── runtime.py       # 缓存路径与 Node 服务安装管理
-└── _node_driver/
+├── drivers.py        # Web 驱动（Protocol + 三个实现）
+├── node_service.py   # Node 子进程与 JSON-RPC 调度
+├── node_runtime.py   # Node/npm 下载、缓存失效判定与 npm install
+├── pytest_plugin.py  # pytest11 入口：fixture + 失败截图/报告
+└── node_services/
     ├── android/       # package.json + service.js
     └── web/           # package.json + service.js
 ```

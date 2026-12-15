@@ -5,21 +5,20 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ._internal.base_agent import BaseAgent
-from ._internal.node_service import NodeServiceManager
-from ._internal.runtime import ServiceSpec
+from .base_agent import BaseAgent
 from .config import MidsceneConfig
+from .node_runtime import ServiceSpec
+from .node_service import NodeService, get_service
 
 #: Android 平台的 Node 服务定义（缓存在 ~/.midscene/android/node_service/）
 ANDROID_SERVICE_SPEC = ServiceSpec(
     name="android",
-    dist_name="midscene",
-    source_dir=Path(__file__).parent / "_node_driver" / "android",
+    source_dir=Path(__file__).parent / "node_services" / "android",
     label="@midscene/android",
 )
 
 # AndroidDevice 构造选项：Python snake_case → RPC camelCase
-_DEVICE_OPTION_ALIASES: dict[str, str] = {
+DEVICE_OPTION_ALIASES: dict[str, str] = {
     "auto_dismiss_keyboard": "autoDismissKeyboard",
     "keyboard_dismiss_strategy": "keyboardDismissStrategy",
     "keyboard_type_delay": "keyboardTypeDelay",
@@ -36,7 +35,7 @@ _DEVICE_OPTION_ALIASES: dict[str, str] = {
 }
 
 # AndroidAgent 常用可序列化选项（不含回调；模型配置走环境变量）
-_AGENT_OPTION_ALIASES: dict[str, str] = {
+AGENT_OPTION_ALIASES: dict[str, str] = {
     "ai_action_context": "aiActionContext",  # 旧名，仍兼容
     "ai_act_context": "aiActContext",
     "app_name_mapping": "appNameMapping",
@@ -46,7 +45,7 @@ _AGENT_OPTION_ALIASES: dict[str, str] = {
 }
 
 
-def _pack_aliases(aliases: dict[str, str], options: dict[str, Any]) -> dict[str, Any]:
+def pack_aliases(aliases: dict[str, str], options: dict[str, Any]) -> dict[str, Any]:
     packed: dict[str, Any] = {}
     for key, value in options.items():
         if value is None:
@@ -55,15 +54,15 @@ def _pack_aliases(aliases: dict[str, str], options: dict[str, Any]) -> dict[str,
     return packed
 
 
-def _pack_device_options(**options: Any) -> dict[str, Any]:
-    return _pack_aliases(_DEVICE_OPTION_ALIASES, options)
+def pack_device_options(**options: Any) -> dict[str, Any]:
+    return pack_aliases(DEVICE_OPTION_ALIASES, options)
 
 
-def _ensure_android_service(config: MidsceneConfig | None = None) -> NodeServiceManager:
+def ensure_android_service(config: MidsceneConfig | None = None) -> NodeService:
     cfg = config or MidsceneConfig.from_env()
-    mgr = NodeServiceManager.get(ANDROID_SERVICE_SPEC, cfg)
-    mgr.ensure_started()
-    return mgr
+    service = get_service(ANDROID_SERVICE_SPEC, cfg)
+    service.ensure_started()
+    return service
 
 
 def get_connected_devices(
@@ -80,11 +79,11 @@ def get_connected_devices(
     Returns:
         ``[{udid, state, port?}, ...]``
     """
-    mgr = _ensure_android_service(config)
-    result = mgr.rpc(
+    service = ensure_android_service(config)
+    result = service.rpc(
         "getConnectedDevices",
         timeout=60,
-        **_pack_device_options(**device_options),
+        **pack_device_options(**device_options),
     )
     return list(result.get("devices") or [])
 
@@ -94,11 +93,11 @@ def get_connected_devices_with_details(
         **device_options: Any,
 ) -> list[dict[str, Any]]:
     """列举设备，并尽量附带 brand / model / resolution / density。"""
-    mgr = _ensure_android_service(config)
-    result = mgr.rpc(
+    service = ensure_android_service(config)
+    result = service.rpc(
         "getConnectedDevicesWithDetails",
         timeout=60,
-        **_pack_device_options(**device_options),
+        **pack_device_options(**device_options),
     )
     return list(result.get("devices") or [])
 
@@ -121,7 +120,7 @@ class UIObserver:
         if self._stopped:
             return self._frame_count
         try:
-            result = self._agent._rpc(
+            result = self._agent.rpc(
                 "observerGetStatus",
                 observerId=self._observer_id,
             )
@@ -134,7 +133,7 @@ class UIObserver:
         """停止采样；断言前必须先调用。"""
         if self._stopped:
             return
-        result = self._agent._rpc("observerStop", observerId=self._observer_id)
+        result = self._agent.rpc("observerStop", observerId=self._observer_id)
         self._frame_count = int(result.get("frameCount") or 0)
         self._stopped = True
 
@@ -145,7 +144,7 @@ class UIObserver:
             **opt: Any,
     ) -> None:
         """基于已观察时间段执行断言。"""
-        result = self._agent._rpc(
+        result = self._agent.rpc(
             "observerAiAssert",
             observerId=self._observer_id,
             assertion=assertion,
@@ -163,7 +162,7 @@ class UIObserver:
 
     def ai_boolean(self, prompt: str, **opt: Any) -> bool:
         """基于已观察时间段做布尔查询。"""
-        result = self._agent._rpc(
+        result = self._agent.rpc(
             "observerAiBoolean",
             observerId=self._observer_id,
             prompt=prompt,
@@ -214,16 +213,16 @@ class MidsceneAndroidAgent(BaseAgent):
         for key, value in options.items():
             if value is None:
                 continue
-            if key in _DEVICE_OPTION_ALIASES or key in _DEVICE_OPTION_ALIASES.values():
+            if key in DEVICE_OPTION_ALIASES or key in DEVICE_OPTION_ALIASES.values():
                 device_opts[key] = value
-            elif key in _AGENT_OPTION_ALIASES or key in _AGENT_OPTION_ALIASES.values():
+            elif key in AGENT_OPTION_ALIASES or key in AGENT_OPTION_ALIASES.values():
                 agent_opts[key] = value
             else:
                 # 未知字段优先放进 deviceOptions，保持向后兼容的宽松透传
                 device_opts[key] = value
 
-        packed_device = _pack_device_options(**device_opts)
-        packed_agent = _pack_aliases(_AGENT_OPTION_ALIASES, agent_opts)
+        packed_device = pack_device_options(**device_opts)
+        packed_agent = pack_aliases(AGENT_OPTION_ALIASES, agent_opts)
         if app_name_mapping and "appNameMapping" not in packed_agent:
             packed_agent["appNameMapping"] = app_name_mapping
 
@@ -234,7 +233,7 @@ class MidsceneAndroidAgent(BaseAgent):
 
         super().__init__(config, create_params=create_params)
 
-    def _on_session_created(self, result: dict[str, Any]) -> None:
+    def on_session_created(self, result: dict[str, Any]) -> None:
         self._device_id = result.get("deviceId") or self._device_id
 
     @property
@@ -251,13 +250,13 @@ class MidsceneAndroidAgent(BaseAgent):
             duration: int | None = None,
             **options: Any,
     ) -> None:
-        self._rpc(
+        self.rpc(
             "aiPinch",
             locate=locate,
             direction=direction,
             distance=distance,
             duration=duration,
-            **self._pack_instant_options(**options),
+            **self.pack_instant_options(**options),
         )
 
     def ai_long_press(
@@ -266,11 +265,11 @@ class MidsceneAndroidAgent(BaseAgent):
             duration: int | None = None,
             **options: Any,
     ) -> None:
-        self._rpc(
+        self.rpc(
             "aiLongPress",
             locate=locate,
             duration=duration,
-            **self._pack_instant_options(**options),
+            **self.pack_instant_options(**options),
         )
 
     # ── Observation ──────────────────────────────────────────────────────────────
@@ -287,7 +286,7 @@ class MidsceneAndroidAgent(BaseAgent):
         返回的观察句柄需先 ``stop()``，再调用 ``ai_assert`` / ``ai_boolean``。
         Android 上建议启用 ``scrcpy_config={"enabled": True}`` 以获得连续帧源。
         """
-        result = self._rpc(
+        result = self.rpc(
             "startObserving",
             intervalMs=interval_ms,
             maxFrames=max_frames,
@@ -299,15 +298,15 @@ class MidsceneAndroidAgent(BaseAgent):
 
     def back(self) -> None:
         """Press the Android system back button."""
-        self._rpc("back")
+        self.rpc("back")
 
     def home(self) -> None:
         """Press the Android system home button."""
-        self._rpc("home")
+        self.rpc("home")
 
     def recent_apps(self) -> None:
         """Open the recent apps / multitasking screen."""
-        self._rpc("recentApps")
+        self.rpc("recentApps")
 
     def launch_app(self, package_name: str) -> None:
         """Launch a URL, package, Activity, or mapped app name.
@@ -316,11 +315,11 @@ class MidsceneAndroidAgent(BaseAgent):
             package_name: Package name, ``package/.Activity``, URL, or a friendly
                 name present in ``app_name_mapping``.
         """
-        self._rpc("launchApp", packageName=package_name)
+        self.rpc("launchApp", packageName=package_name)
 
     def terminate_app(self, package_name: str) -> None:
         """Force-stop an app by package name, Activity, or mapped app name."""
-        self._rpc("terminateApp", packageName=package_name)
+        self.rpc("terminateApp", packageName=package_name)
 
     def run_adb_shell(self, command: str, timeout_ms: int | None = None) -> str:
         """Run an ADB shell command on the connected device.
@@ -334,13 +333,13 @@ class MidsceneAndroidAgent(BaseAgent):
             The stdout output of the command as a string.
         """
         rpc_timeout = max(self.DEFAULT_TIMEOUT, timeout_ms // 1000 + 10) if timeout_ms else self.DEFAULT_TIMEOUT
-        result = self._rpc("runAdbShell", timeout=rpc_timeout, command=command, timeoutMs=timeout_ms)
+        result = self.rpc("runAdbShell", timeout=rpc_timeout, command=command, timeoutMs=timeout_ms)
         return result.get("output", "")
 
     def get_scrcpy_status(self) -> dict[str, Any]:
         """Return scrcpy enabled/connected/error/retry state."""
-        return self._rpc("getScrcpyStatus").get("status") or {}
+        return self.rpc("getScrcpyStatus").get("status") or {}
 
     def retry_scrcpy(self) -> dict[str, Any]:
         """Skip cooldown and retry the scrcpy connection immediately."""
-        return self._rpc("retryScrcpy").get("status") or {}
+        return self.rpc("retryScrcpy").get("status") or {}

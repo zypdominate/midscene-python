@@ -1,10 +1,10 @@
 """
-集成测试：NodeServiceManager + MidsceneAndroidAgent 真实场景
+集成测试：NodeService + MidsceneAndroidAgent 真实场景
 
 测试分三个层次，从内向外逐层覆盖：
 
   Level 1 - 缓存与版本管理（操作真实 ~/.midscene/android/node_service 目录）
-    通过备份/还原缓存元数据，验证 _runtime.is_cache_stale / _invalidate_cache 等行为。
+    通过备份/还原缓存元数据，验证 _node_runtime.is_cache_stale / _invalidate_cache 等行为。
 
   Level 2 - Node 服务 + Agent 初始化（需要内置 Node 二进制，无需 Android 设备）
     真实启动 Node RPC 服务，验证 MidsceneAndroidAgent 的初始化路径和错误处理。
@@ -30,31 +30,30 @@ import uuid
 import pytest
 import requests
 
-from midscene import MidsceneConfig, MidsceneNodeServiceError
-from midscene._internal import runtime
-from midscene._internal.node_service import NodeServiceManager
+from midscene import MidsceneConfig, MidsceneNodeServiceError, node_runtime
 from midscene.agent_android import (
-    _AGENT_OPTION_ALIASES,
+    AGENT_OPTION_ALIASES,
     MidsceneAndroidAgent,
-    _pack_aliases,
+    pack_aliases,
 )
 from midscene.agent_android import (
     ANDROID_SERVICE_SPEC as SPEC,
 )
+from midscene.node_service import NodeService, get_service, reset_service
 
 # ─── 标记定义 ─────────────────────────────────────────────────────────────────
 
 device_mark = pytest.mark.device
 
 
-def get_node_service(config: MidsceneConfig) -> NodeServiceManager:
+def get_node_service(config: MidsceneConfig) -> NodeService:
     """Android Node 服务（进程内按 spec 单例）。"""
-    return NodeServiceManager.get(SPEC, config)
+    return get_service(SPEC, config)
 
 
 def reset_node_service() -> None:
     """关闭并移除 Android Node 服务实例（测试隔离用）。"""
-    NodeServiceManager.reset(SPEC.name)
+    reset_service(SPEC.name)
 
 # 缓存目录中会被 invalidate_cache 删除的元数据文件（不含 node_modules）
 _CACHE_METADATA_FILES = (
@@ -131,7 +130,7 @@ def node_cache_snapshot():
 @pytest.fixture(scope="module")
 def node_service():
     """
-    Module 级别的 NodeServiceManager fixture。
+    Module 级别的 NodeService fixture。
 
     整个模块共享同一个 Node 子进程，避免重复的冷启动开销。
     模块测试结束后自动关闭子进程。
@@ -149,14 +148,14 @@ class TestAgentOptionPacking:
 
     def test_cache_option_packed_into_agent_options(self):
         """cache={...} 应原样打包进 agentOptions.cache（键名与 JS 侧一致，无需改写）。"""
-        packed = _pack_aliases(
-            _AGENT_OPTION_ALIASES,
+        packed = pack_aliases(
+            AGENT_OPTION_ALIASES,
             {"cache": {"id": "my-cache", "strategy": "read-write"}},
         )
         assert packed == {"cache": {"id": "my-cache", "strategy": "read-write"}}
 
     def test_cache_alias_maps_to_same_key(self):
-        assert _AGENT_OPTION_ALIASES["cache"] == "cache"
+        assert AGENT_OPTION_ALIASES["cache"] == "cache"
 
 
 # ─── Level 1：缓存与版本管理（真实缓存目录）──────────────────────────────────
@@ -170,38 +169,38 @@ class TestVersionCache:
 
     def test_get_current_version_returns_string(self):
         """get_current_version 应始终返回非空字符串。"""
-        ver = runtime.get_current_version(SPEC.dist_name)
+        ver = node_runtime.get_current_version()
         assert isinstance(ver, str)
         assert len(ver) > 0
         print(f"\n  Current package version: {ver}")
 
     def test_cache_fresh_after_ensure_node_service(self, node_cache_snapshot):
         """npm install 完成后，缓存版本应与当前包一致，视为新鲜。"""
-        runtime.ensure_node_service(SPEC, runtime.get_node_bin())
+        node_runtime.ensure_node_service(SPEC, node_runtime.get_node_bin())
         assert SPEC.npm_done_flag.exists(), "npm install should create done flag"
         assert SPEC.version_file.exists(), "npm install should write version file"
         assert (
                 SPEC.version_file.read_text(encoding="utf-8").strip()
-                == runtime.get_current_version(SPEC.dist_name)
+                == node_runtime.get_current_version()
         )
-        assert runtime.is_cache_stale(SPEC) is False
+        assert node_runtime.is_cache_stale(SPEC) is False
 
     def test_cache_stale_when_install_flag_missing(self, node_cache_snapshot):
         """done flag 不存在时，缓存应被视为过期。"""
         SPEC.npm_done_flag.unlink(missing_ok=True)
-        assert runtime.is_cache_stale(SPEC) is True
+        assert node_runtime.is_cache_stale(SPEC) is True
 
     def test_cache_stale_when_version_file_missing(self, node_cache_snapshot):
         """done flag 存在但 version file 不存在（旧版缓存），应被视为过期。"""
         SPEC.npm_done_flag.touch()
         SPEC.version_file.unlink(missing_ok=True)
-        assert runtime.is_cache_stale(SPEC) is True
+        assert node_runtime.is_cache_stale(SPEC) is True
 
     def test_cache_stale_when_version_mismatch(self, node_cache_snapshot):
         """缓存版本与当前包版本不一致时，应被视为过期。"""
         SPEC.npm_done_flag.touch()
         SPEC.version_file.write_text("0.0.1", encoding="utf-8")
-        assert runtime.is_cache_stale(SPEC) is True
+        assert node_runtime.is_cache_stale(SPEC) is True
 
     def test_invalidate_cache_removes_metadata_files(self, node_cache_snapshot):
         """invalidate_cache 应删除 service.js / package.json / flag / version。"""
@@ -211,7 +210,7 @@ class TestVersionCache:
         SPEC.npm_done_flag.touch()
         SPEC.version_file.write_text("0.1.0", encoding="utf-8")
 
-        runtime.invalidate_cache(SPEC)
+        node_runtime.invalidate_cache(SPEC)
 
         for name in _CACHE_METADATA_FILES:
             assert not (SPEC.cache_dir / name).exists(), (
@@ -220,11 +219,11 @@ class TestVersionCache:
 
     def test_invalidate_cache_preserves_node_modules(self, node_cache_snapshot):
         """invalidate_cache 必须保留 node_modules/，以便快速重装。"""
-        runtime.ensure_node_service(SPEC, runtime.get_node_bin())
+        node_runtime.ensure_node_service(SPEC, node_runtime.get_node_bin())
         nm = SPEC.cache_dir / "node_modules"
         assert nm.is_dir(), "node_modules must exist before invalidation test"
 
-        runtime.invalidate_cache(SPEC)
+        node_runtime.invalidate_cache(SPEC)
 
         assert nm.is_dir(), "node_modules should be preserved after cache invalidation"
 
@@ -232,9 +231,9 @@ class TestVersionCache:
 # ─── Level 2：Node 服务 + Agent 初始化（无 Android 设备）────────────────────
 
 
-class TestNodeServiceManagerLifecycle:
+class TestNodeServiceLifecycle:
     """
-    验证 NodeServiceManager 的完整生命周期。
+    验证 NodeService 的完整生命周期。
     需要内置 Node 二进制已就绪（_runtime/ 目录已填充）。
     """
 
@@ -311,15 +310,15 @@ class TestNodeServiceManagerLifecycle:
         assert mgr._proc.poll() is None, "Node process should still be running"
 
     def test_shutdown_clears_port_and_instance(self):
-        """_shutdown() 后，_port 应清零，注册表中该 spec 实例应被移除。"""
+        """reset_service() 后，_port 应清零，且再次获取应得到新实例。"""
         config = MidsceneConfig.from_env()
         mgr = get_node_service(config)
         mgr.ensure_started()
 
-        mgr._shutdown()
+        reset_service(SPEC.name)
 
         assert mgr._port is None
-        assert NodeServiceManager._instances.get("android") is None
+        assert get_service(SPEC, config) is not mgr
 
 
 class TestNodeServiceRPC:
@@ -489,7 +488,7 @@ class TestMidsceneAndroidAgentInit:
 
     def test_agent_node_manager_port_used(self, node_service):
         """
-        验证 MidsceneAndroidAgent 确实向 NodeServiceManager 提供的端口发送请求。
+        验证 MidsceneAndroidAgent 确实向 NodeService 提供的端口发送请求。
         通过观察 RPC 请求是否到达正确端口（间接验证：ping 可达即证明端口正确）。
         """
         port = node_service.port
@@ -529,7 +528,7 @@ class TestMidsceneAndroidAgentInit:
 def real_agent():
     """
     完整初始化流程：
-      1. NodeServiceManager 启动 Node 子进程
+      1. NodeService 启动 Node 子进程
       2. MidsceneAndroidAgent 创建 Android session
     模块内所有 device 测试共享同一个 session。
     """
