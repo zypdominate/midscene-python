@@ -86,6 +86,19 @@ function extractInstantOptions(params) {
         deepLocate: params.deepLocate,
         xpath: params.xpath,
         cacheable: params.cacheable,
+        context: params.context,
+    });
+}
+
+/** aiAct 可选参数白名单（与 Python BaseAgent._pack_ai_act_options 对齐） */
+function extractAiActOptions(params) {
+    return cleanOptions({
+        cacheable: params.cacheable,
+        deepThink: params.deepThink,
+        deepLocate: params.deepLocate,
+        context: params.context,
+        fileChooserAccept: params.fileChooserAccept,
+        fileChooserAllowedDir: params.fileChooserAllowedDir,
     });
 }
 
@@ -457,8 +470,15 @@ const handlers = {
 
     // ── Auto Planning ───────────────────────────────────────────────────────────
 
-    async aiAct({sessionId, prompt}) {
-        await getSession(sessionId).agent.aiAct(prompt);
+    async aiAct(params) {
+        const {sessionId, prompt} = params;
+        const agent = getSession(sessionId).agent;
+        const options = extractAiActOptions(params);
+        if (Object.keys(options).length > 0) {
+            await agent.aiAct(prompt, options);
+        } else {
+            await agent.aiAct(prompt);
+        }
         return {ok: true};
     },
 
@@ -488,8 +508,14 @@ const handlers = {
         return {ok: true};
     },
 
-    async aiScroll({sessionId, locate, direction, scrollType, distance, deepLocate, xpath, cacheable}) {
-        const options = cleanOptions({scrollType, distance, direction, deepLocate, xpath, cacheable});
+    async aiScroll(params) {
+        const {sessionId, locate, direction, scrollType, distance} = params;
+        const options = cleanOptions({
+            scrollType,
+            distance,
+            direction,
+            ...extractInstantOptions(params),
+        });
         await getSession(sessionId).agent.aiScroll(options, locate);
         return {ok: true};
     },

@@ -27,6 +27,7 @@ _DEVICE_OPTION_ALIASES: dict[str, str] = {
     "remote_adb_host": "remoteAdbHost",
     "remote_adb_port": "remoteAdbPort",
     "ime_strategy": "imeStrategy",
+    "screenshot_strategy": "screenshotStrategy",
     "display_id": "displayId",
     "expose_run_adb_shell_action": "exposeRunAdbShellAction",
     "min_screenshot_buffer_size": "minScreenshotBufferSize",

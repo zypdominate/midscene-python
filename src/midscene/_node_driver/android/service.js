@@ -38,6 +38,7 @@ const DEVICE_OPTION_KEYS = [
     'remoteAdbHost',
     'remoteAdbPort',
     'imeStrategy',
+    'screenshotStrategy',
     'displayId',
     'exposeRunAdbShellAction',
     'minScreenshotBufferSize',
@@ -239,13 +240,40 @@ async function listConnectedDevices(deviceOptions = {}) {
     }
 }
 
-function getObserver(sessionId, observerId) {
+/**
+ * observer 句柄：`startObserving()` 返回的是「录制器」UIObserver（只有
+ * bufferedFrameCount / stop() / dispose()），`stop()` 之后才得到可读断言的
+ * 固定窗口 UIObservation（frameCount / aiAssert / aiBoolean / dispose）。
+ * 两者都要保留：录制中读 bufferedFrameCount，停止后读 observation。
+ */
+function getObserverEntry(sessionId, observerId) {
     const session = getSession(sessionId);
-    const observer = session.observers?.get(observerId);
-    if (!observer) {
+    const entry = session.observers?.get(observerId);
+    if (!entry) {
         throw new Error(`Observer not found: ${observerId}`);
     }
-    return {session, observer};
+    return {session, entry};
+}
+
+function readBufferedFrameCount(observer) {
+    return observer && typeof observer.bufferedFrameCount === 'number'
+        ? observer.bufferedFrameCount
+        : 0;
+}
+
+function readFrameCount(observation) {
+    return observation && typeof observation.frameCount === 'number'
+        ? observation.frameCount
+        : 0;
+}
+
+function requireObservation(entry, observerId) {
+    if (!entry.observation) {
+        throw new Error(
+            `Observer ${observerId} is still recording; call observerStop before querying it`,
+        );
+    }
+    return entry.observation;
 }
 
 // ─── RPC Handlers ────────────────────────────────────────────────────────────
@@ -320,11 +348,23 @@ const handlers = {
         log(`Destroying session: ${sessionId}`);
 
         if (session.observers) {
-            for (const [observerId, observer] of session.observers.entries()) {
+            for (const [observerId, entry] of session.observers.entries()) {
                 try {
-                    await observer.stop?.();
+                    if (!entry.observation) {
+                        entry.observation = await entry.observer.stop?.();
+                    }
                 } catch (e) {
                     log(`Error stopping observer ${observerId}: ${e.message}`);
+                }
+                try {
+                    await entry.observation?.dispose?.();
+                } catch (e) {
+                    log(`Error disposing observation ${observerId}: ${e.message}`);
+                }
+                try {
+                    await entry.observer.dispose?.();
+                } catch (e) {
+                    log(`Error disposing observer ${observerId}: ${e.message}`);
                 }
             }
             session.observers.clear();
@@ -336,9 +376,10 @@ const handlers = {
             log(`Error destroying agent: ${e.message}`);
         }
         try {
-            await session.device.disconnect?.();
+            // AndroidDevice 没有 disconnect()，释放 ADB 连接用 destroy()。
+            await session.device.destroy?.();
         } catch (e) {
-            log(`Error disconnecting device: ${e.message}`);
+            log(`Error destroying device: ${e.message}`);
         }
         sessions.delete(sessionId);
         return {ok: true};
@@ -443,8 +484,10 @@ const handlers = {
         const instant = extractInstantOptions(params);
         const agent = getSession(sessionId).agent;
         if (locate === undefined || locate === null) {
+            // 无定位目标时签名是 aiKeyboardPress(keyName, locatePrompt?, opt?)，
+            // options 必须放第三位，否则会被当成 locatePrompt。
             if (Object.keys(instant).length > 0) {
-                await agent.aiKeyboardPress(keyName, instant);
+                await agent.aiKeyboardPress(keyName, undefined, instant);
             } else {
                 await agent.aiKeyboardPress(keyName);
             }
@@ -521,32 +564,39 @@ const handlers = {
             ? await session.agent.startObserving(options)
             : await session.agent.startObserving();
         const observerId = nextObserverId();
-        session.observers.set(observerId, observer);
+        session.observers.set(observerId, {observer, observation: null});
         return {
             observerId,
-            frameCount: typeof observer.frameCount === 'number' ? observer.frameCount : 0,
+            frameCount: readBufferedFrameCount(observer),
         };
     },
 
     async observerStop({sessionId, observerId}) {
-        const {session, observer} = getObserver(sessionId, observerId);
-        await observer.stop();
-        session.observers.delete(observerId);
+        const {entry} = getObserverEntry(sessionId, observerId);
+        if (!entry.observation) {
+            entry.observation = await entry.observer.stop();
+        }
         return {
             ok: true,
-            frameCount: typeof observer.frameCount === 'number' ? observer.frameCount : 0,
+            frameCount: readFrameCount(entry.observation),
         };
     },
 
     async observerAiAssert({sessionId, observerId, assertion, msg, opt}) {
-        const {observer} = getObserver(sessionId, observerId);
+        const {entry} = getObserverEntry(sessionId, observerId);
+        const observation = requireObservation(entry, observerId);
         try {
+            let result;
             if (opt !== undefined && opt !== null) {
-                await observer.aiAssert(assertion, msg, opt);
+                result = await observation.aiAssert(assertion, msg ?? undefined, opt);
             } else if (msg !== undefined && msg !== null) {
-                await observer.aiAssert(assertion, msg);
+                result = await observation.aiAssert(assertion, msg);
             } else {
-                await observer.aiAssert(assertion);
+                result = await observation.aiAssert(assertion);
+            }
+            // 默认实现断言失败会抛错（走下方 catch）；这里兜底 keepRawResponse 场景。
+            if (result && result.pass === false) {
+                return {pass: false, reason: result.thought || result.message || ''};
             }
             return {pass: true, reason: null};
         } catch (error) {
@@ -555,19 +605,20 @@ const handlers = {
     },
 
     async observerAiBoolean({sessionId, observerId, prompt, opt}) {
-        const {observer} = getObserver(sessionId, observerId);
+        const {entry} = getObserverEntry(sessionId, observerId);
+        const observation = requireObservation(entry, observerId);
         const data = opt !== undefined && opt !== null
-            ? await observer.aiBoolean(prompt, opt)
-            : await observer.aiBoolean(prompt);
+            ? await observation.aiBoolean(prompt, opt)
+            : await observation.aiBoolean(prompt);
         return {data};
     },
 
     async observerGetStatus({sessionId, observerId}) {
-        const {observer} = getObserver(sessionId, observerId);
-        return {
-            observerId,
-            frameCount: typeof observer.frameCount === 'number' ? observer.frameCount : 0,
-        };
+        const {entry} = getObserverEntry(sessionId, observerId);
+        const frameCount = entry.observation
+            ? readFrameCount(entry.observation)
+            : readBufferedFrameCount(entry.observer);
+        return {observerId, frameCount};
     },
 
     // ── Device & System Actions ──────────────────────────────────────────────────

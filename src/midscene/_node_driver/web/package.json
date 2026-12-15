@@ -5,13 +5,13 @@
   "main": "service.js",
   "private": true,
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.19.0"
   },
   "dependencies": {
-    "@midscene/web": "1.10.10",
+    "@midscene/web": "1.20.1",
     "puppeteer": "24.43.1",
-    "playwright": "1.62.1",
-    "@playwright/browser-chromium": "1.62.1",
-    "@playwright/test": "1.62.1"
+    "playwright": "1.66.0",
+    "@playwright/browser-chromium": "1.66.0",
+    "@playwright/test": "1.66.0"
   }
 }
