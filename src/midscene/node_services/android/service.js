@@ -735,12 +735,15 @@ const handlers = {
     },
 
     async runAdbShell({sessionId, command, timeoutMs}) {
+        // 走设备级 adb 通道，而不是 agent.runAdbShell()。
+        const session = getSession(sessionId);
+        const adb = await session.device.getAdb();
         const options = cleanOptions({timeout: timeoutMs});
-        const agent = getSession(sessionId).agent;
-        const output = Object.keys(options).length > 0
-            ? await agent.runAdbShell(command, options)
-            : await agent.runAdbShell(command);
-        return {output};
+        const {stdout, stderr} = await adb.shell(command, {
+            ...options,
+            outputFormat: adb.EXEC_OUTPUT_FORMAT.FULL,
+        });
+        return {output: stdout ?? '', stderr: stderr ?? ''};
     },
 
     /**
