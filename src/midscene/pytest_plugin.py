@@ -177,7 +177,7 @@ def pytest_runtest_makereport(
 @pytest.fixture
 def midscene_android_agent(
         request: pytest.FixtureRequest,
-) -> Generator[MidsceneAndroidAgent, None, None]:
+) -> Generator[MidsceneAndroidAgent]:
     """
     提供已就绪的 MidsceneAndroidAgent；测试失败时自动保存截图与 Midscene HTML 报告。
 
@@ -222,7 +222,7 @@ midscene_agent = midscene_android_agent
 @pytest.fixture
 def midscene_web_agent(
         request: pytest.FixtureRequest,
-) -> Generator[MidsceneWebAgent, None, None]:
+) -> Generator[MidsceneWebAgent]:
     """
     提供已就绪的 MidsceneWebAgent（默认 Puppeteer）；失败时自动保存截图与报告。
 

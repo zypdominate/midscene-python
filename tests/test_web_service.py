@@ -148,7 +148,7 @@ class TestWebNodeServiceStartup:
 @pytest.fixture(params=["puppeteer", "playwright"])
 def browser_agent(
         request: pytest.FixtureRequest, fixture_dummy_config: MidsceneConfig,
-) -> Generator[MidsceneWebAgent, None, None]:
+) -> Generator[MidsceneWebAgent]:
     """浏览器控制类操作（导航/标签/视口）不触发 AI，用占位 config + 真实浏览器即可。
 
     对 puppeteer / playwright 两个驱动各跑一遍，验证两端行为一致。
@@ -162,7 +162,7 @@ def browser_agent(
 
 
 @pytest.fixture
-def ai_web_agent() -> Generator[MidsceneWebAgent, None, None]:
+def ai_web_agent() -> Generator[MidsceneWebAgent]:
     """需要真实模型的 AI 操作用；缺少 MIDSCENE_MODEL_* 时自动跳过。"""
     try:
         config = MidsceneConfig.from_env()

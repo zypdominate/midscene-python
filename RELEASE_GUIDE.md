@@ -4,7 +4,7 @@
 
 ## 前置条件
 
-- Python 3.9+
+- Python 3.13+
 - 已安装开发依赖：`pip install -e ".[dev]"`（含 pytest / build / twine 等）
 - 拥有 PyPI 账号与 API Token（上传用）
 

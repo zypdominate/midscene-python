@@ -76,7 +76,7 @@ pip install midscene[pytest]
 
 | 条件 | 说明 |
 |------|------|
-| Python | 3.9 及以上 |
+| Python | 3.13 及以上 |
 | ADB | 已安装并在 PATH 中（`adb devices` 能看到目标设备） |
 | AI API | 支持 OpenAI 兼容接口的视觉模型（如 qwen-vl-max、GPT-4o） |
 | Node.js | **无需预装**；首次使用自动下载到 `~/.midscene/node_runtime/`（wheel 不内置 Node） |

@@ -17,10 +17,8 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Testing",
 ]
 dependencies = [
@@ -76,7 +74,7 @@ markers = [
 
 [tool.ruff]
 line-length = 88
-target-version = "py39"
+target-version = "py313"
 
 [tool.ruff.lint]
 select = [
@@ -93,8 +91,8 @@ ignore = ["E501"]
 known-first-party = ["midscene"]
 
 [tool.mypy]
-# mypy 1.14+ 不再支持 python_version=3.9；运行时仍兼容 3.9，此处仅用于静态检查。
-python_version = "3.10"
+# 与 requires-python (>=3.13) 保持一致。
+python_version = "3.13"
 files = ["src/midscene"]
 mypy_path = ["src"]
 ignore_missing_imports = true

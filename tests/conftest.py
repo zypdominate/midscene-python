@@ -17,7 +17,7 @@ def ensure_node_runtime_once() -> None:
 
 
 @pytest.fixture(scope="module")
-def fixture_dummy_config() -> Generator[MidsceneConfig, Any, None]:
+def fixture_dummy_config() -> Generator[MidsceneConfig, Any]:
     """Node 服务本身启动不需要真实 AI Key，用占位值即可。"""
     config = MidsceneConfig(
         base_url="https://placeholder.example.com/v1",

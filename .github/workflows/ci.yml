@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - run: pip install ruff
       - name: ruff check
         run: ruff check .
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - run: pip install mypy types-requests
       - run: mypy
 
@@ -42,7 +42,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12"]
+        # 需与 pyproject.toml 的 requires-python (>=3.13) 保持一致。
+        # ubuntu-latest 现为 Ubuntu 26.04，actions/setup-python 在该镜像上没有 3.9 构建。
+        python-version: ["3.13", "3.14"]
     env:
       # 非 device/web 测试只需启动 Node 服务，不会发起真实 AI 调用，这里用占位配置。
       MIDSCENE_MODEL_BASE_URL: https://example.com/v1
@@ -75,7 +77,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - run: pip install build twine
       - name: Build distribution
         run: python tools/build_wheel.py --clean
