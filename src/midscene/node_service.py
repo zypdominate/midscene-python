@@ -211,13 +211,14 @@ class NodeService:
             ) from exc
 
     def _post(self, method: str, timeout: int, **params: Any) -> dict[str, Any]:
+        payload = {key: value for key, value in params.items() if value is not None}
         resp = requests.post(
             f"http://127.0.0.1:{self.port}/rpc",
             json={
                 "jsonrpc": "2.0",
                 "id": str(uuid.uuid4()),
                 "method": method,
-                "params": params,
+                "params": payload,
             },
             timeout=timeout,
         )

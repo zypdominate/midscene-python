@@ -735,10 +735,11 @@ const handlers = {
     },
 
     async runAdbShell({sessionId, command, timeoutMs}) {
-        const output = await getSession(sessionId).agent.runAdbShell(
-            command,
-            timeoutMs === undefined ? undefined : {timeout: timeoutMs},
-        );
+        const options = cleanOptions({timeout: timeoutMs});
+        const agent = getSession(sessionId).agent;
+        const output = Object.keys(options).length > 0
+            ? await agent.runAdbShell(command, options)
+            : await agent.runAdbShell(command);
         return {output};
     },
 
