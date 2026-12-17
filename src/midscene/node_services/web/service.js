@@ -90,7 +90,7 @@ function extractInstantOptions(params) {
     });
 }
 
-/** aiAct 可选参数白名单（与 Python BaseAgent._pack_ai_act_options 对齐） */
+/** aiAct 可选参数白名单（与 Python BaseAgent.pack_ai_act_options 对齐） */
 function extractAiActOptions(params) {
     return cleanOptions({
         cacheable: params.cacheable,

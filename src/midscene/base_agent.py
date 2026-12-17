@@ -45,6 +45,18 @@ AI_ACT_OPTION_ALIASES: dict[str, str] = {
 }
 
 
+def pack_aliases(aliases: dict[str, str], options: dict[str, Any]) -> dict[str, Any]:
+    """按别名表把 snake_case 选项改写为 RPC camelCase，并丢弃值为 None 的项。
+
+    None 必须丢弃：JSON ``null`` 在 Node 侧会被 zod 的 ``.optional()`` 拒绝。
+    """
+    return {
+        aliases.get(key, key): value
+        for key, value in options.items()
+        if value is not None
+    }
+
+
 class BaseAgent:
     #: 子类必须覆盖：指向该平台的 Node 服务
     SERVICE_SPEC: ClassVar[ServiceSpec]
@@ -105,24 +117,12 @@ class BaseAgent:
     @staticmethod
     def pack_instant_options(**options: Any) -> dict[str, Any]:
         """将 instant action 可选参数打包为 RPC camelCase 字段。"""
-        packed: dict[str, Any] = {}
-        for key, value in options.items():
-            if value is None:
-                continue
-            rpc_key = INSTANT_OPTION_ALIASES.get(key, key)
-            packed[rpc_key] = value
-        return packed
+        return pack_aliases(INSTANT_OPTION_ALIASES, options)
 
     @staticmethod
     def pack_ai_act_options(**options: Any) -> dict[str, Any]:
         """将 aiAct 可选参数打包为 RPC camelCase 字段。"""
-        packed: dict[str, Any] = {}
-        for key, value in options.items():
-            if value is None:
-                continue
-            rpc_key = AI_ACT_OPTION_ALIASES.get(key, key)
-            packed[rpc_key] = value
-        return packed
+        return pack_aliases(AI_ACT_OPTION_ALIASES, options)
 
     # ── AI actions ─────────────────────────────────────────────────────────────
 

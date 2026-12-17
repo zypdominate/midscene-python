@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base_agent import BaseAgent
+from .base_agent import BaseAgent, pack_aliases
 from .config import MidsceneConfig
 from .node_runtime import ServiceSpec
 from .node_service import NodeService, get_service
@@ -43,15 +43,6 @@ AGENT_OPTION_ALIASES: dict[str, str] = {
     # cache: {"id": str, "strategy"?: "read-only"|"read-write"|"write-only", "cacheDir"?: str}
     "cache": "cache",
 }
-
-
-def pack_aliases(aliases: dict[str, str], options: dict[str, Any]) -> dict[str, Any]:
-    packed: dict[str, Any] = {}
-    for key, value in options.items():
-        if value is None:
-            continue
-        packed[aliases.get(key, key)] = value
-    return packed
 
 
 def pack_device_options(**options: Any) -> dict[str, Any]:
