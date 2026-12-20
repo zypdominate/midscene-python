@@ -80,8 +80,7 @@ docs(readme): 纠正 Node 运行时说明
 
 1. 从 `master` 创建特性分支。
 2. 保证 lint / 类型检查 / 非 device、非 web 测试通过。
-3. 在 `CHANGELOG.md` 的 `[Unreleased]` 区块记录你的改动。
-4. 提交 PR 并清晰描述动机与影响范围。
+3. 提交 PR，在描述中写清改动动机、影响范围与验证方式；涉及 RPC 协议、Node 服务缓存失效条件、依赖版本或 Python 版本要求时，请明确标注。
 
 ## 发布流程
 

@@ -13,8 +13,7 @@
 ## 自查清单
 
 - [ ] `ruff check .` 通过
-- [ ] `pytest tests/ -m "not device"` 通过（首次需联网下载 Node）
-- [ ] 已在 `CHANGELOG.md` 的「未发布」区块记录改动
+- [ ] `pytest tests/ -m "not device and not web"` 通过（首次需联网下载 Node）
 - [ ] 涉及公共 API 变更时已更新 README
 
 ## 关联 Issue

@@ -45,7 +45,7 @@ Python 测试代码
     ▼
 midscene（共享底层）
 ├── Node 运行时（首次使用自动下载到 ~/.midscene/node_runtime/，android/web 共享）
-├── NodeServiceManager（按平台 ServiceSpec 多实例：android / web 各一个 Node 进程）
+├── NodeService（按平台 ServiceSpec 多实例：android / web 各一个 Node 进程）
 └── BaseAgent（跨平台 ai_action / ai_tap / ai_query / ai_assert …）
         │
         ├── MidsceneAndroidAgent → @midscene/android → ADB → Android 设备 / 模拟器
@@ -546,7 +546,7 @@ src/midscene/
 ├── py.typed
 └── node_services/         # Node 侧服务源码（非公共 API）
     ├── android/             # package.json(@midscene/android) + service.js
-    └── web/                 # package.json(@midscene/web + puppeteer) + service.js
+    └── web/                 # package.json(@midscene/web + puppeteer + playwright) + service.js
 
 # 运行时缓存（不在 pip 包内，android/web 共享 Node 运行时）：
 # ~/.midscene/node_runtime/          ← Node + npm
@@ -556,6 +556,7 @@ src/midscene/
 tests/                     # Android + Web 测试集中在根目录
 tools/
 ├── build_wheel.py         # 构建 py3-none-any wheel + sdist
+├── fetch_node_binaries.py # 预下载 Node 运行时到 ~/.midscene/node_runtime/
 └── upload_pypi.py         # 检查 dist/ 并上传 PyPI
 ```
 
