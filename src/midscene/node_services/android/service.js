@@ -56,8 +56,19 @@ const AGENT_OPTION_KEYS = [
 ];
 
 // ====================== Logging ======================
-const LOG_FILE = path.join(process.cwd(), "midscene_service.log");
+// 与 SDK 的运行目录对齐：SDK 把自身日志写在 <runDir>/log/，服务日志放同一目录。
+const RUN_DIR = process.env.MIDSCENE_RUN_DIR
+    ? path.resolve(process.cwd(), process.env.MIDSCENE_RUN_DIR)
+    : process.cwd();
+const LOG_DIR = path.join(RUN_DIR, "log");
+const LOG_FILE = path.join(LOG_DIR, "midscene_service.log");
 const LOG_MAX_BYTES = 5 * 1024 * 1024; // 单个日志文件上限 5MB，超过则轮转一份
+
+try {
+    fs.mkdirSync(LOG_DIR, {recursive: true});
+} catch (_) {
+    // 目录创建失败时不阻断启动，首次 log() 会暴露写入错误
+}
 
 function rotateLogIfNeeded() {
     try {
@@ -167,6 +178,49 @@ async function invokeInstant(sessionId, method, locate, params) {
         await fn.call(agent, locate);
     }
     return {ok: true};
+}
+
+/** 进度事件缓冲上限，超出后丢弃最旧的事件 */
+const PROGRESS_BUFFER_LIMIT = 500;
+
+/**
+ * 订阅 agent 的进度总线，把事件缓存在 session 上，供 Python 在 aiAct 结束后取回。
+ *
+ * progressBus 在 SDK 的 d.ts 里标为 private，运行时可直接访问；取不到就静默降级
+ * （getProgressEvents 返回空列表），不因此让会话创建失败。
+ * 事件里的 screenshot 是 base64，体积大，不进缓冲。
+ */
+function attachProgress(session) {
+    session.progress = [];
+    const bus = session.agent?.progressBus;
+    if (!bus || typeof bus.subscribe !== 'function') {
+        return;
+    }
+    session.progressDisposer = bus.subscribe((event) => {
+        let data = event.data;
+        if (data && typeof data === 'object') {
+            const {screenshot, ...rest} = data;
+            data = rest;
+        }
+        session.progress.push({
+            scope: event.scope,
+            phase: event.phase,
+            sequence: event.sequence,
+            data,
+        });
+        if (session.progress.length > PROGRESS_BUFFER_LIMIT) {
+            session.progress.shift();
+        }
+    });
+}
+
+function detachProgress(session) {
+    try {
+        session.progressDisposer?.();
+    } catch (e) {
+        log(`Error detaching progress listener: ${e.message}`);
+    }
+    session.progressDisposer = undefined;
 }
 
 function parseAdbDevices(stdout) {
@@ -326,12 +380,14 @@ const handlers = {
         );
 
         const sessionId = nextSessionId();
-        sessions.set(sessionId, {
+        const session = {
             device,
             agent,
             deviceId: targetDeviceId,
             observers: new Map(),
-        });
+        };
+        attachProgress(session);
+        sessions.set(sessionId, session);
 
         log(`Session created: ${sessionId} (device: ${targetDeviceId})`);
         return {sessionId, deviceId: targetDeviceId};
@@ -346,6 +402,8 @@ const handlers = {
             return {ok: true};
         }
         log(`Destroying session: ${sessionId}`);
+
+        detachProgress(session);
 
         if (session.observers) {
             for (const [observerId, entry] of session.observers.entries()) {
@@ -393,14 +451,15 @@ const handlers = {
      */
     async aiAct(params) {
         const {sessionId, prompt} = params;
+        const session = getSession(sessionId);
+        // 缓冲只保留本次 aiAct 的事件：Python 侧在调用结束后一次性取回，不需要跨调用游标。
+        session.progress = [];
         const options = extractAiActOptions(params);
-        const agent = getSession(sessionId).agent;
-        if (Object.keys(options).length > 0) {
-            await agent.aiAct(prompt, options);
-        } else {
-            await agent.aiAct(prompt);
-        }
-        return {ok: true};
+        const agent = session.agent;
+        const result = Object.keys(options).length > 0
+            ? await agent.aiAct(prompt, options)
+            : await agent.aiAct(prompt);
+        return {ok: true, result: result ?? null};
     },
 
     // ── Instant Actions ─────────────────────────────────────────────────────────
@@ -731,6 +790,62 @@ const handlers = {
             status: "connected",
             deviceId: session.deviceId,
             sessionId: sessionId
+        };
+    },
+
+    // ── 可观测性（用量 / 报告 / 进度 / 能力）──────────────────────────────────
+
+    /** agent.metrics - 本会话累计的 LLM 用量（token、调用次数、耗时） */
+    async getMetrics({sessionId}) {
+        return {metrics: getSession(sessionId).agent.metrics};
+    },
+
+    /** agent.reportHTMLString() - 报告 HTML 字符串，不落盘 */
+    async getReportHTML({sessionId, inlineScreenshots}) {
+        const agent = getSession(sessionId).agent;
+        return {html: agent.reportHTMLString(cleanOptions({inlineScreenshots}))};
+    },
+
+    /** 拉取最近一次 aiAct 缓冲的进度事件 */
+    async getProgressEvents({sessionId}) {
+        return {events: getSession(sessionId).progress || []};
+    },
+
+    /**
+     * agent.getActionSpace() - 当前设备支持的动作清单。
+     * DeviceAction 含 call 函数与 zod schema，不可 JSON 序列化，只回传描述字段。
+     */
+    async getActionSpace({sessionId}) {
+        const actions = await getSession(sessionId).agent.getActionSpace();
+        return {
+            actions: actions.map(({name, description, interfaceAlias, supportedBySystemOne}) => ({
+                name,
+                description,
+                interfaceAlias,
+                supportedBySystemOne,
+            })),
+        };
+    },
+
+    // ── 设备确定性信息（不消耗 AI）──────────────────────────────────────────────
+
+    /** device.getUITree() - 当前界面 UI 树快照 */
+    async getUITree({sessionId}) {
+        return {tree: await getSession(sessionId).device.getUITree()};
+    },
+
+    /** device.getElementsInfo() - 当前界面元素信息 */
+    async getElementsInfo({sessionId}) {
+        return {elements: await getSession(sessionId).device.getElementsInfo()};
+    },
+
+    /** 屏幕尺寸 / 密度 / 方向 */
+    async getScreenInfo({sessionId}) {
+        const device = getSession(sessionId).device;
+        return {
+            screenSize: await device.getScreenSize(),
+            density: await device.getDisplayDensity(),
+            orientation: await device.getDisplayOrientation(),
         };
     },
 

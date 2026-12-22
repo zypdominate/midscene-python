@@ -33,8 +33,19 @@ try {
 }
 
 // ====================== Logging ======================
-const LOG_FILE = path.join(process.cwd(), "midscene_web_service.log");
+// 与 SDK 的运行目录对齐：SDK 把自身日志写在 <runDir>/log/，服务日志放同一目录。
+const RUN_DIR = process.env.MIDSCENE_RUN_DIR
+    ? path.resolve(process.cwd(), process.env.MIDSCENE_RUN_DIR)
+    : process.cwd();
+const LOG_DIR = path.join(RUN_DIR, "log");
+const LOG_FILE = path.join(LOG_DIR, "midscene_web_service.log");
 const LOG_MAX_BYTES = 5 * 1024 * 1024; // 单个日志文件上限 5MB，超过则轮转一份
+
+try {
+    fs.mkdirSync(LOG_DIR, {recursive: true});
+} catch (_) {
+    // 目录创建失败时不阻断启动，首次 log() 会暴露写入错误
+}
 
 function rotateLogIfNeeded() {
     try {
@@ -134,6 +145,58 @@ function createAgentForSession(page, session) {
     return session.driver === 'playwright'
         ? createPlaywrightAgent(page, session)
         : createPuppeteerAgent(page, session);
+}
+
+/** 进度事件缓冲上限，超出后丢弃最旧的事件 */
+const PROGRESS_BUFFER_LIMIT = 500;
+
+/**
+ * 订阅 agent 的进度总线，把事件缓存在 session 上，供 Python 在 aiAct 结束后取回。
+ *
+ * progressBus 在 SDK 的 d.ts 里标为 private，运行时可直接访问；取不到就静默降级
+ * （getProgressEvents 返回空列表），不因此让会话创建失败。
+ * 事件里的 screenshot 是 base64，体积大，不进缓冲。
+ */
+function attachProgress(session) {
+    if (!session.progress) {
+        session.progress = [];
+    }
+    detachProgress(session);
+    const bus = session.agent?.progressBus;
+    if (!bus || typeof bus.subscribe !== 'function') {
+        return;
+    }
+    session.progressDisposer = bus.subscribe((event) => {
+        let data = event.data;
+        if (data && typeof data === 'object') {
+            const {screenshot, ...rest} = data;
+            data = rest;
+        }
+        session.progress.push({
+            scope: event.scope,
+            phase: event.phase,
+            sequence: event.sequence,
+            data,
+        });
+        if (session.progress.length > PROGRESS_BUFFER_LIMIT) {
+            session.progress.shift();
+        }
+    });
+}
+
+function detachProgress(session) {
+    try {
+        session.progressDisposer?.();
+    } catch (e) {
+        log(`Error detaching progress listener: ${e.message}`);
+    }
+    session.progressDisposer = undefined;
+}
+
+/** 重建 Agent 并重新订阅进度（切换标签后 agent 会换新，进度订阅必须跟着换） */
+function resetSessionAgent(page, session) {
+    session.agent = createAgentForSession(page, session);
+    attachProgress(session);
 }
 
 /** 处理原生 alert/confirm/prompt，避免阻塞后续操作（Puppeteer / Playwright 形状一致） */
@@ -317,7 +380,7 @@ async function createPuppeteerSession(params) {
         cache,
         ops: puppeteerOps,
     };
-    session.agent = createAgentForSession(page, session);
+    resetSessionAgent(page, session);
     return session;
 }
 
@@ -409,7 +472,7 @@ async function createPlaywrightSession(params) {
         cache,
         ops: playwrightOps,
     };
-    session.agent = createAgentForSession(page, session);
+    resetSessionAgent(page, session);
     return session;
 }
 
@@ -454,6 +517,7 @@ const handlers = {
             return {ok: true};
         }
         log(`Destroying session: ${sessionId}`);
+        detachProgress(session);
         try {
             await session.agent.destroy?.();
         } catch (e) {
@@ -472,14 +536,15 @@ const handlers = {
 
     async aiAct(params) {
         const {sessionId, prompt} = params;
-        const agent = getSession(sessionId).agent;
+        const session = getSession(sessionId);
+        // 缓冲只保留本次 aiAct 的事件：Python 侧在调用结束后一次性取回，不需要跨调用游标。
+        session.progress = [];
+        const agent = session.agent;
         const options = extractAiActOptions(params);
-        if (Object.keys(options).length > 0) {
-            await agent.aiAct(prompt, options);
-        } else {
-            await agent.aiAct(prompt);
-        }
-        return {ok: true};
+        const result = Object.keys(options).length > 0
+            ? await agent.aiAct(prompt, options)
+            : await agent.aiAct(prompt);
+        return {ok: true, result: result ?? null};
     },
 
     // ── Instant Actions ─────────────────────────────────────────────────────────
@@ -649,7 +714,7 @@ const handlers = {
             await page.goto(url, {waitUntil: defaultWaitUntil(session.driver)});
         }
         session.page = page;
-        session.agent = createAgentForSession(page, session);
+        resetSessionAgent(page, session);
         return {ok: true};
     },
 
@@ -683,7 +748,7 @@ const handlers = {
             throw new Error(`Tab index out of range: ${index}`);
         }
         session.page = pages[targetIndex];
-        session.agent = createAgentForSession(session.page, session);
+        resetSessionAgent(session.page, session);
         return {ok: true, index: targetIndex};
     },
 
@@ -778,7 +843,7 @@ const handlers = {
         if (wasActive) {
             const remaining = await session.ops.pages(session);
             session.page = remaining[Math.min(idx, remaining.length - 1)];
-            session.agent = createAgentForSession(session.page, session);
+            resetSessionAgent(session.page, session);
         }
         return {ok: true};
     },
@@ -833,6 +898,40 @@ const handlers = {
             status: "connected",
             driver: session.driver,
             sessionId: sessionId
+        };
+    },
+
+    // ── 可观测性（用量 / 报告 / 进度 / 能力）──────────────────────────────────
+
+    /** agent.metrics - 当前 agent 累计的 LLM 用量（切换标签重建 agent 后会从头计） */
+    async getMetrics({sessionId}) {
+        return {metrics: getSession(sessionId).agent.metrics};
+    },
+
+    /** agent.reportHTMLString() - 报告 HTML 字符串，不落盘 */
+    async getReportHTML({sessionId, inlineScreenshots}) {
+        const agent = getSession(sessionId).agent;
+        return {html: agent.reportHTMLString(cleanOptions({inlineScreenshots}))};
+    },
+
+    /** 拉取最近一次 aiAct 缓冲的进度事件 */
+    async getProgressEvents({sessionId}) {
+        return {events: getSession(sessionId).progress || []};
+    },
+
+    /**
+     * agent.getActionSpace() - 当前页面支持的动作清单。
+     * DeviceAction 含 call 函数与 zod schema，不可 JSON 序列化，只回传描述字段。
+     */
+    async getActionSpace({sessionId}) {
+        const actions = await getSession(sessionId).agent.getActionSpace();
+        return {
+            actions: actions.map(({name, description, interfaceAlias, supportedBySystemOne}) => ({
+                name,
+                description,
+                interfaceAlias,
+                supportedBySystemOne,
+            })),
         };
     },
 

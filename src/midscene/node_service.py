@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import atexit
 import logging
+import os
 import subprocess
 import threading
 import time
 import uuid
 from collections import deque
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -93,14 +95,18 @@ class NodeService:
         service_js = cache_dir / "service.js"
 
         # PATH 置顶 + AI 模型配置 + Node 运行时配置，全部不依赖系统 node
-        env = node_runtime.make_node_env(
-            node_bin,
-            extra={
-                **self._config.to_node_env(),
-                "PORT": "0",  # OS 分配空闲端口，避免冲突
-                "NODE_PATH": str(cache_dir / "node_modules"),
-            },
-        )
+        extra = {
+            **self._config.to_node_env(),
+            "PORT": "0",  # OS 分配空闲端口，避免冲突
+            "NODE_PATH": str(cache_dir / "node_modules"),
+        }
+        # SDK 的运行目录（log/ + report/）默认相对 Node 进程 cwd，即缓存目录
+        # ~/.midscene/<platform>/node_service/，日志和报告在项目里看不到。
+        # 未显式设置时改为当前项目下的 midscene_run/。
+        if not os.environ.get("MIDSCENE_RUN_DIR"):
+            extra["MIDSCENE_RUN_DIR"] = str(Path.cwd() / "midscene_run")
+
+        env = node_runtime.make_node_env(node_bin, extra=extra)
 
         logger.debug("Spawning Node service: %s %s", node_bin.name, service_js)
         self._proc = subprocess.Popen(

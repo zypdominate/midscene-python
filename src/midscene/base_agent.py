@@ -126,15 +126,29 @@ class BaseAgent:
 
     # ── AI actions ─────────────────────────────────────────────────────────────
 
-    def ai_action(self, prompt: str, **options: Any) -> None:
+    def ai_action(self, prompt: str, **options: Any) -> str | None:
         """AI 自动规划并执行（官方 ``aiAct`` / ``ai``）。
 
         Args:
             prompt: 自然语言操作描述。
             **options: 可选 ``cacheable`` / ``deep_think`` / ``deep_locate`` /
                 ``context`` 等。
+
+        Returns:
+            ``aiAct`` 的返回值（模型给出的执行结果说明）；SDK 未返回时为 ``None``。
+            本次执行的逐步过程（规划 / 每个动作）用 :meth:`get_progress_events`
+            取回，执行失败时同样可取。
         """
-        self.rpc("aiAct", prompt=prompt, **self.pack_ai_act_options(**options))
+        return self.rpc("aiAct", prompt=prompt, **self.pack_ai_act_options(**options)).get("result")
+
+    def get_progress_events(self) -> list[dict[str, Any]]:
+        """取回最近一次 ``ai_action`` 的进度事件，每条形如 ``{scope, phase, sequence, data}``。
+
+        ``phase`` 取值见 Midscene 的 ``AiActProgressPhase``（``plan_thinking`` /
+        ``action_running`` / …）。Node 侧在每次 ``aiAct`` 开始时清空缓冲，所以这里
+        只有本次调用的事件，不需要游标。
+        """
+        return list(self.rpc("getProgressEvents").get("events") or [])
 
     def ai_tap(self, locate: str, **options: Any) -> None:
         self.rpc("aiTap", locate=locate, **self.pack_instant_options(**options))
@@ -261,6 +275,27 @@ class BaseAgent:
     def get_report_file(self) -> str | None:
         """返回当前 agent 的报告文件路径（如有）。"""
         return self.rpc("getReportFile").get("reportPath")
+
+    def get_report_html(self, *, inline_screenshots: bool = False) -> str:
+        """返回当前报告的 HTML 字符串（不落盘）。
+
+        Args:
+            inline_screenshots: 为 True 时把截图内嵌进 HTML，报告体积会显著变大。
+        """
+        return self.rpc("getReportHTML", inlineScreenshots=inline_screenshots).get("html", "")
+
+    def get_metrics(self) -> dict[str, Any]:
+        """返回当前 agent 累计的 LLM 用量。
+
+        包含 ``totalPromptTokens`` / ``totalCompletionTokens`` / ``totalCachedInput`` /
+        ``totalTimeCostMs`` / ``calls``，以及 ``byIntent`` / ``byModel`` 分组。
+        Web 侧切换标签会重建 agent，用量随之从头计。
+        """
+        return self.rpc("getMetrics").get("metrics") or {}
+
+    def get_action_space(self) -> list[dict[str, Any]]:
+        """返回当前平台支持的动作清单（``name`` / ``description`` / ``interfaceAlias``）。"""
+        return list(self.rpc("getActionSpace").get("actions") or [])
 
     def get_status(self) -> dict[str, Any]:
         """返回当前 agent 会话状态。"""

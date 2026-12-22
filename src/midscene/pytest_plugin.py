@@ -75,6 +75,7 @@ def capture_on_failure(item: Any, rep: Any) -> None:
     safe = safe_filename(item.nodeid)
     try_capture_screenshot(agent, artifact_dir, safe, rep)
     try_attach_report_path(agent, rep)
+    try_attach_report_html(agent, artifact_dir, safe, rep)
 
 
 def try_capture_screenshot(
@@ -115,6 +116,27 @@ def try_attach_report_path(agent: Any, rep: Any) -> None:
             )
     except Exception as exc:
         logger.debug("midscene: 获取报告路径失败: %s", exc)
+
+
+def try_attach_report_html(
+        agent: Any,
+        artifact_dir: Path,
+        safe_name: str,
+        rep: Any,
+) -> None:
+    """把报告 HTML 另存到产物目录：CI 归档时原报告路径可能已被清理。"""
+    try:
+        html = agent.get_report_html()
+        if not html:
+            return
+        report_path = artifact_dir / f"{safe_name}.html"
+        report_path.write_text(html, encoding="utf-8")
+        rep.sections.append(
+            ("midscene | 报告 HTML", f"已保存至：{report_path.resolve()}")
+        )
+        logger.info("midscene: 报告 HTML 已保存 → %s", report_path.resolve())
+    except Exception as exc:
+        logger.debug("midscene: 报告 HTML 保存失败: %s", exc)
 
 
 # ── CLI 选项 ──────────────────────────────────────────────────────────────────

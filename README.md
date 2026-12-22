@@ -234,6 +234,25 @@ def test_login(midscene_android_agent):
 midscene_artifacts/tests__test_login__test_login.png
 ```
 
+### 日志与报告位置
+
+Midscene 的运行产物默认写在**运行 pytest 的目录**下：
+
+```
+midscene_run/
+├── log/                     # SDK 日志（ai-call.log / planning.log / task-runner.log …）
+│   └── midscene_service.log # Node 服务自身日志（web 为 midscene_web_service.log）
+└── report/                  # 每次会话一份 HTML 报告
+```
+
+Node 子进程的工作目录是缓存目录 `~/.midscene/<platform>/node_service/`，因此库在启动服务时会默认注入 `MIDSCENE_RUN_DIR=<当前目录>/midscene_run`，把日志和报告留在项目里。想换位置就设置该环境变量（绝对路径），例如：
+
+```bash
+MIDSCENE_RUN_DIR=D:/ci_output/midscene_run pytest -m device
+```
+
+报告也可以在代码里直接取：`agent.get_report_file()` 拿路径，`agent.get_report_html()` 拿 HTML 字符串（不落盘）。
+
 ### CLI 选项
 
 ```bash
@@ -454,6 +473,32 @@ agent.run_adb_shell(command: str, timeout_ms: int = None) -> str
 # 执行 adb shell 命令，返回输出文本；timeout_ms 单位为毫秒
 output = agent.run_adb_shell("dumpsys activity top | grep 'ACTIVITY'")
 output = agent.run_adb_shell("pm list packages | grep com.example", timeout_ms=5000)
+```
+
+### 可观测性
+
+```python
+# ai_action 返回 aiAct 的执行结果说明（SDK 未返回时为 None）
+result = agent.ai_action("点击登录按钮")
+
+agent.get_metrics()        # LLM 用量：token 数、调用次数、耗时，含 byIntent / byModel
+agent.get_report_html()    # 报告 HTML 字符串（inline_screenshots=True 时内嵌截图）
+agent.get_report_file()    # 报告文件路径
+agent.get_action_space()   # 当前平台支持的动作清单
+
+# 最近一次 ai_action 的逐步过程（规划 / 每个动作），失败时同样可取
+for event in agent.get_progress_events():
+    print(event["phase"], event["data"])
+```
+
+pytest 插件在用例失败时会把截图与报告 HTML 一并写入 `--midscene-artifact-dir`（默认 `midscene_artifacts/`）。
+
+### 设备确定性信息（Android，不消耗 AI）
+
+```python
+agent.get_ui_tree()        # 当前界面 UI 树快照
+agent.get_elements_info()  # 元素信息列表
+agent.get_screen_info()    # 屏幕尺寸 / 密度 / 方向
 ```
 
 ---

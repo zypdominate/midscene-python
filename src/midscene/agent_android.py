@@ -334,3 +334,17 @@ class MidsceneAndroidAgent(BaseAgent):
     def retry_scrcpy(self) -> dict[str, Any]:
         """Skip cooldown and retry the scrcpy connection immediately."""
         return self.rpc("retryScrcpy").get("status") or {}
+
+    # ── 设备确定性信息（不消耗 AI）──────────────────────────────────────────────
+
+    def get_ui_tree(self) -> Any:
+        """返回当前界面的 UI 树快照，不调用 AI。"""
+        return self.rpc("getUITree").get("tree")
+
+    def get_elements_info(self) -> list[dict[str, Any]]:
+        """返回当前界面的元素信息列表，不调用 AI。"""
+        return list(self.rpc("getElementsInfo").get("elements") or [])
+
+    def get_screen_info(self) -> dict[str, Any]:
+        """返回屏幕尺寸 / 密度 / 方向，不调用 AI。"""
+        return self.rpc("getScreenInfo")
