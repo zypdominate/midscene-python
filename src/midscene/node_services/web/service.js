@@ -8,7 +8,6 @@
  *   - puppeteer（默认）：puppeteer.launch 或 puppeteer.connect({browserURL}) → PuppeteerAgent(page)
  *   - playwright：chromium/firefox/webkit.launch 或 chromium.connectOverCDP(endpoint)
  *     → PlaywrightAgent(page)（仅 chromium 支持 CDP 连接）。
- *   - bridge：占位，暂未实现。
  *
  * Puppeteer 与 Playwright 在标签页归属（browser vs. context）、Cookie（page vs.
  * context）、文件上传、截图编码、视口设置等 API 形状上不同，这些差异被收敛到
@@ -483,9 +482,6 @@ async function createSessionByDriver(params) {
     }
     if (driver === 'playwright') {
         return createPlaywrightSession(params);
-    }
-    if (driver === 'bridge') {
-        throw new Error("Bridge driver is not implemented yet (placeholder).");
     }
     throw new Error(`Unknown web driver: ${driver}`);
 }

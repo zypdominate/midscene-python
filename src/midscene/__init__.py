@@ -52,7 +52,6 @@ from .exceptions import (
 # - midscene.base_agent.BaseAgent
 # - midscene.node_service.NodeService / get_service
 # - midscene.node_runtime.ServiceSpec
-# - midscene.drivers.BridgeDriver（占位，Node 侧未实现）
 # - midscene.agent_android.UIObserver
 
 __all__ = [

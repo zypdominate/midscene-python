@@ -42,7 +42,6 @@ import requests
 
 from midscene import MidsceneConfig, MidsceneWebAgent, PlaywrightDriver, PuppeteerDriver
 from midscene.agent_web import WEB_SERVICE_SPEC
-from midscene.drivers import BridgeDriver
 from midscene.exceptions import MidsceneError, MidsceneRPCError
 from midscene.node_service import NodeService, get_service, reset_service
 
@@ -67,12 +66,7 @@ SELENIUM_WEB_FORM = "https://www.selenium.dev/selenium/web/web-form.html"
 
 
 class TestDriverConstruction:
-    """纯单元测试：驱动构造与占位行为，无需 Node 服务或真实浏览器。"""
-
-    def test_bridge_driver_raises_on_construct(self):
-        """BridgeDriver 仍为占位，构造即报错。"""
-        with pytest.raises(NotImplementedError):
-            BridgeDriver()
+    """纯单元测试：驱动构造与序列化形状，无需 Node 服务或真实浏览器。"""
 
     def test_playwright_driver_to_create_params_shape(self):
         """PlaywrightDriver 已是真实实现，序列化形状应与 PuppeteerDriver 对称。"""

@@ -24,7 +24,7 @@ src/midscene/
 ├── base_agent.py        BaseAgent：跨平台 ai_* 方法 + pack_aliases + 别名表
 ├── agent_android.py     MidsceneAndroidAgent / UIObserver / 设备选项别名表 / 设备列举
 ├── agent_web.py         MidsceneWebAgent：导航、Cookie、上传、多标签
-├── drivers.py           WebDriver(Protocol) + Puppeteer / Playwright / Bridge 驱动
+├── drivers.py           WebDriver(Protocol) + Puppeteer / Playwright 驱动
 ├── config.py            MidsceneConfig + .env 加载
 ├── exceptions.py        MidsceneError 及其子类
 ├── node_runtime.py      内置 Node/npm 下载、service 缓存同步、npm install、失效判定
@@ -87,7 +87,6 @@ python tools/build_wheel.py --clean && twine check dist/*   # 构建校验（CI 
 
 ## 已知缺口
 
-- `BridgeDriver` 在 Python 侧有实现，`node_services/web/service.js` 的 bridge 分支仍是占位 → `test_bridge_driver_raises_on_construct` 长期失败。
 - `run_adb_shell` 用 `session.device.getAdb()` + `adb.shell(command, {outputFormat: EXEC_OUTPUT_FORMAT.FULL})`：仅非零退出码抛错，stderr 原样返回。不要改回 `agent.runAdbShell()`（stderr 非空即抛错）。
 - `pyproject.toml` 的 `dependencies` 含 `pytest>=9.0.3`，`pytest` extra 是 `>=8.4.2`。
 

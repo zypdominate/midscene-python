@@ -176,7 +176,7 @@ agent = MidsceneWebAgent(
 )
 ```
 
-网页专有方法：`goto` / `back` / `forward` / `reload` / `current_url` / `current_title`、多标签（`new_tab` / `list_tabs` / `switch_tab` / `close_tab`）、`set_viewport`、`wait_for_selector` / `wait_for_navigation`、`run_script`、Cookie（`set_cookies` / `get_cookies` / `clear_cookies`）、`set_input_files`、`get_screenshot(full_page=...)`、`ai_hover` / `ai_right_click`，以及全部跨平台 `ai_*` 方法。`BridgeDriver` 仍为占位（`from midscene.drivers import BridgeDriver`，构造即 `NotImplementedError`）。
+网页专有方法：`goto` / `back` / `forward` / `reload` / `current_url` / `current_title`、多标签（`new_tab` / `list_tabs` / `switch_tab` / `close_tab`）、`set_viewport`、`wait_for_selector` / `wait_for_navigation`、`run_script`、Cookie（`set_cookies` / `get_cookies` / `clear_cookies`）、`set_input_files`、`get_screenshot(full_page=...)`、`ai_hover` / `ai_right_click`，以及全部跨平台 `ai_*` 方法。
 
 `PuppeteerDriver` / `PlaywrightDriver` 均可用 `dialog_action="accept"|"dismiss"` 配置原生对话框处理（默认 accept）。`PlaywrightDriver` 额外支持 `browser_type="chromium"|"firefox"|"webkit"`（默认 `chromium`，`npm install` 会自动下载；`firefox` / `webkit` 需自行先执行 `npx playwright install firefox`/`webkit`）。
 
