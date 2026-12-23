@@ -18,6 +18,9 @@ __pycache__/
 # 测试失败产物（截图/报告）
 midscene_artifacts/
 
+# 运行产物（SDK 日志 + HTML 报告）
+midscene_run/
+
 # 虚拟环境
 .venv/
 .venv-*/

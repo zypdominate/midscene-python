@@ -5,18 +5,22 @@
 包地址
 https://pypi.org/project/midscene/#history
 
-在 build_wheel.py 构建完成后使用：
+前置条件：已安装开发依赖（含 twine），且 dist/ 中已有 build_wheel.py 的产物
+    uv pip install -e ".[dev]"      # 或 pip install -e ".[dev]"
 
-    python tools/build_wheel.py --clean
-    python tools/upload_pypi.py --dry-run
-    python tools/upload_pypi.py --require-all --yes
+完整流程：
+    python tools/build_wheel.py --clean              # 1. 构建 wheel + sdist
+    twine check dist/*                               # 2. 校验元数据（CI build job 同样执行）
+    python tools/upload_pypi.py --dry-run            # 3. 只检查不上传
+    python tools/upload_pypi.py --require-all --yes  # 4. 正式上传
+
+本脚本只接受与 pyproject.toml 的 project.version 匹配的产物；
+dist/ 中没有该版本的 .whl / .tar.gz 时直接报错，不会误传旧版本。
 
 认证（任选其一）：
     - ~/.pypirc（推荐）
     - 环境变量 TWINE_USERNAME=__token__ TWINE_PASSWORD=pypi-...
     - 命令行 --token pypi-...
-
-依赖：twine（pip install -e \".[dev]\"）
 """
 
 from __future__ import annotations

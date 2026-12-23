@@ -8,9 +8,12 @@
 git clone https://github.com/zypdominate/midscene-python.git
 cd midscene-python
 
-# 以可编辑方式安装（含 pytest / ruff / mypy / build 等）
-pip install -e ".[dev]"
+# 以可编辑方式安装（含 pytest / ruff / mypy / build / twine 等）
+uv pip install -e ".[dev]"      # 或 pip install -e ".[dev]"
 ```
+
+`[dev]` 是可选依赖组，**声明不等于安装**：不执行上面这条就没有 `build` / `twine` / `ruff` / `mypy`。
+uv 创建的 venv 默认不带 pip，所以推荐用 uv 安装。
 
 首次运行测试会自动从 nodejs.org 下载 Node 运行时到 `~/.midscene/node_runtime/`，
 并按需对使用的平台执行 `npm install`（Android：`@midscene/android`；Web：`@midscene/web` + puppeteer）。

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "midscene"
-version = "0.2.1"
+version = "0.2.2"
 description = "AI-powered Android & web UI automation via Midscene.js, bridged into Python"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -46,7 +46,6 @@ dev = [
 Homepage = "https://github.com/zypdominate/midscene-python"
 Repository = "https://github.com/zypdominate/midscene-python"
 Issues = "https://github.com/zypdominate/midscene-python/issues"
-Changelog = "https://github.com/zypdominate/midscene-python/blob/master/CHANGELOG.md"
 
 [project.entry-points."pytest11"]
 midscene = "midscene.pytest_plugin"

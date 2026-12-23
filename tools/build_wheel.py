@@ -5,11 +5,23 @@
 Node 二进制与 npm 不打入包内；用户 pip install 后首次运行自动下载到 ~/.midscene/。
 wheel 仅携带两个平台的 Node 服务源码（package.json + service.js），npm install 按需懒触发。
 
+前置条件：已安装开发依赖（含 build / twine）
+    uv pip install -e ".[dev]"      # 或 pip install -e ".[dev]"
+    缺少 build 时本脚本会依次尝试 `uv pip install build`、`python -m pip install build`；
+    uv 创建的 venv 默认不带 pip，所以推荐先装好 dev 依赖。
+
 用法：
     python tools/build_wheel.py                 # 构建 wheel + sdist
     python tools/build_wheel.py --clean         # 构建前清空 dist/
     python tools/build_wheel.py --wheel-only
     python tools/build_wheel.py --sdist-only
+
+产物（dist/）：
+    midscene-<version>-py3-none-any.whl        # 纯 Python，与平台无关
+    midscene-<version>.tar.gz                  # 源码分发
+
+构建后建议校验（CI 的 build job 同样执行）：
+    twine check dist/*
 """
 
 from __future__ import annotations
@@ -40,6 +52,31 @@ def _cleanup_temp_artifacts() -> None:
         print(f"  Cleaned: {egg_info}")
 
 
+def _ensure_build() -> None:
+    """确保 build 可用；优先 uv（uv 创建的 venv 默认没有 pip）。"""
+    try:
+        import build  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        return
+
+    for cmd in (
+        ["uv", "pip", "install", "build"],
+        [sys.executable, "-m", "pip", "install", "build"],
+    ):
+        if shutil.which(cmd[0]) is None:
+            continue
+        print(f"Installing build via {' '.join(cmd[:2])}...")
+        if subprocess.run(cmd, cwd=str(REPO_ROOT), check=False).returncode == 0:
+            return
+
+    sys.exit(
+        "缺少构建依赖 build。请先安装开发依赖：\n"
+        '  uv pip install -e ".[dev]"    # 或 pip install -e ".[dev]"'
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--clean", action="store_true", help="构建前清空 dist/")
@@ -52,11 +89,7 @@ def main() -> None:
         print(f"  Cleaned: {DIST_DIR}")
     DIST_DIR.mkdir(parents=True, exist_ok=True)
 
-    try:
-        import build  # noqa: F401
-    except ImportError:
-        print("Installing build...")
-        subprocess.run([sys.executable, "-m", "pip", "install", "build"], check=True)
+    _ensure_build()
 
     try:
         if not args.sdist_only:

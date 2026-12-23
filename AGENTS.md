@@ -41,16 +41,19 @@ tools/   build_wheel.py / fetch_node_binaries.py / upload_pypi.py
 ## 常用命令
 
 ```bash
-pip install -e ".[dev]"                                # 开发环境（含 ruff/mypy/build/twine）
+uv pip install -e ".[dev]"                             # 开发环境（含 ruff/mypy/build/twine）
 ruff check .                                            # CI 门槛
 mypy                                                    # CI 仅提示（continue-on-error）
 pytest tests/ -m "not device and not web" -v            # CI 跑的子集，无需设备/浏览器
 pytest tests/ -m device -v -s                           # Android 真机（需 ADB + AI Key）
 pytest tests/ -m web -v -s                              # 浏览器（需 Chromium + AI Key）
 python tools/build_wheel.py --clean && twine check dist/*   # 构建校验（CI build job）
+python tools/upload_pypi.py --dry-run                   # 只检查并列出 dist/ 产物，不上传
 ```
 
 首次运行会联网下载 Node 到 `~/.midscene/node_runtime/` 并按需 `npm install`（约 1–2 分钟）。
+
+打包：`build` / `twine` 在 `[project.optional-dependencies].dev` 里，**声明不等于安装**；uv 创建的 venv 默认不带 pip，用 `uv pip install -e ".[dev]"` 装。产物为 `dist/midscene-<version>-py3-none-any.whl` + `.tar.gz`，wheel 不含 Node/npm。完整流程见 `RELEASE_GUIDE.md`。
 
 ## 环境变量
 

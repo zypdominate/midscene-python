@@ -566,13 +566,21 @@ pytest tests/ -m web -v -s
 ### 构建与发布
 
 ```bash
-# 构建 py3-none-any wheel + sdist
-python tools/build_wheel.py --clean
+# 一次性准备：安装开发依赖（build / twine 声明在 [dev] extra 里，不装就没有）
+uv pip install -e ".[dev]"          # 或 pip install -e ".[dev]"
 
-# 检查并上传 PyPI
+# 构建 py3-none-any wheel + sdist（产物在 dist/）
+python tools/build_wheel.py --clean
+twine check dist/*                   # 校验元数据
+
+# 上传前检查：只检查并列出 dist/ 产物，不上传
 python tools/upload_pypi.py --dry-run
+
+# 正式上传 PyPI
 python tools/upload_pypi.py --require-all --yes
 ```
+
+wheel 不内置 Node.js，只携带两个平台的 Node 服务源码（`package.json` + `service.js`），用户首次运行时自动下载 Node 并按需 `npm install`。完整步骤见 [RELEASE_GUIDE.md](RELEASE_GUIDE.md)。
 
 ### 项目结构
 
