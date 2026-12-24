@@ -55,10 +55,6 @@ class NodeService:
     # ── 生命周期 ──────────────────────────────────────────────────────────────
 
     @property
-    def spec(self) -> ServiceSpec:
-        return self._spec
-
-    @property
     def port(self) -> int:
         if self._port is None:
             raise MidsceneNodeServiceError("Node service not started yet")

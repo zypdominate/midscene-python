@@ -48,7 +48,6 @@ class MidsceneWebAgent(BaseAgent):
                 省略或传 ``None`` 表示不启用缓存。
         """
         self._driver = driver or PuppeteerDriver()
-        self._url = url
         create_params: dict[str, Any] = self._driver.to_create_params()
         if url:
             create_params["url"] = url
@@ -56,9 +55,6 @@ class MidsceneWebAgent(BaseAgent):
             create_params["cache"] = cache
         node_runtime.ensure_browser_installed(WEB_SERVICE_SPEC, create_params)
         super().__init__(config, create_params=create_params)
-
-    def on_session_created(self, result: dict[str, Any]) -> None:
-        self._url = self.current_url()
 
     # ── 网页专有 AI 操作 ──────────────────────────────────────────────────────────
 
@@ -75,22 +71,18 @@ class MidsceneWebAgent(BaseAgent):
     def goto(self, url: str) -> None:
         """导航到指定 URL。"""
         self.rpc("goto", url=url)
-        self._url = url
 
     def back(self) -> None:
         """浏览器后退。"""
         self.rpc("back")
-        self._url = self.current_url()
 
     def forward(self) -> None:
         """浏览器前进。"""
         self.rpc("forward")
-        self._url = self.current_url()
 
     def reload(self) -> None:
         """刷新当前页面。"""
         self.rpc("reload")
-        self._url = self.current_url()
 
     def current_url(self) -> str:
         """返回当前页面 URL。"""
@@ -183,10 +175,6 @@ class MidsceneWebAgent(BaseAgent):
     def new_tab(self, url: str | None = None) -> None:
         """打开新标签页并切换为当前操作对象（可选直接导航到 url）。"""
         self.rpc("newTab", url=url)
-        if url:
-            self._url = url
-        else:
-            self._url = self.current_url()
 
     def list_tabs(self) -> list[dict[str, Any]]:
         """列出浏览器中所有标签页（index / url / title / active）。"""
@@ -207,9 +195,7 @@ class MidsceneWebAgent(BaseAgent):
             raise MidsceneError("switch_tab 需要指定 index 或 url 之一")
         params: dict[str, Any] = {"index": index} if index is not None else {"url": url}
         self.rpc("switchTab", **params)
-        self._url = self.current_url()
 
     def close_tab(self, index: int | None = None) -> None:
         """关闭标签页；默认关闭当前活动标签。"""
         self.rpc("closeTab", index=index)
-        self._url = self.current_url()

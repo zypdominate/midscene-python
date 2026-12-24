@@ -160,11 +160,6 @@ def npm_cli_path(npm_dir: Path) -> Path:
     return npm_dir / "bin" / "npm-cli.js"
 
 
-def get_cached_node_bin() -> Path:
-    """返回缓存中的 Node 路径（不触发下载）。"""
-    return node_binary_path(NODE_RUNTIME_BIN)
-
-
 def get_cached_npm_cli() -> Path:
     """返回缓存中的 npm-cli.js 路径（不触发下载）。"""
     return npm_cli_path(NODE_RUNTIME_NPM)

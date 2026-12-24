@@ -8,7 +8,7 @@ Cookie、文件上传、截图、视口等能力上的差异见各驱动类的 d
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 
@@ -53,7 +53,7 @@ class PuppeteerDriver:
     cdp_endpoint: str | None = None
     slow_mo: int | None = None
     executable_path: str | None = None
-    args: list[str] | None = field(default=None)
+    args: list[str] | None = None
     user_agent: str | None = None
     locale: str | None = None
     force_same_tab_navigation: bool | None = None
@@ -110,7 +110,7 @@ class PlaywrightDriver:
     cdp_endpoint: str | None = None
     slow_mo: int | None = None
     executable_path: str | None = None
-    args: list[str] | None = field(default=None)
+    args: list[str] | None = None
     user_agent: str | None = None
     locale: str | None = None
     force_same_tab_navigation: bool | None = None

@@ -21,8 +21,6 @@ from .node_service import get_service
 
 logger = logging.getLogger("midscene.agent")
 
-DEFAULT_TIMEOUT = 120
-
 # Instant action 可选参数：Python snake_case → RPC camelCase
 INSTANT_OPTION_ALIASES: dict[str, str] = {
     "deep_locate": "deepLocate",
@@ -62,7 +60,7 @@ class BaseAgent:
     SERVICE_SPEC: ClassVar[ServiceSpec]
 
     #: RPC 默认超时（秒）
-    DEFAULT_TIMEOUT: ClassVar[int] = DEFAULT_TIMEOUT
+    DEFAULT_TIMEOUT: ClassVar[int] = 120
 
     def __init__(
             self,
