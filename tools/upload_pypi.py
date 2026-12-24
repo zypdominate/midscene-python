@@ -67,9 +67,7 @@ def validate_artifacts(
 
     oversized = [p for p in wheels + sdists if p.stat().st_size > MAX_ARTIFACT_SIZE]
     if oversized:
-        names = ", ".join(
-            f"{p.name} ({format_size(p.stat().st_size)})" for p in oversized
-        )
+        names = ", ".join(f"{p.name} ({format_size(p.stat().st_size)})" for p in oversized)
         raise ValueError(
             f"文件超过 PyPI 100MB 限制: {names}\n"
             "请确认 pyproject.toml 未打包 Node/npm，并重新运行 tools/build_wheel.py --clean"
@@ -81,9 +79,7 @@ def validate_artifacts(
         if not sdists:
             raise FileNotFoundError("缺少 sdist (.tar.gz)，请运行: python tools/build_wheel.py --clean")
         if len(wheels) != 1:
-            raise FileNotFoundError(
-                f"期望 1 个 py3-none-any wheel，实际 {len(wheels)} 个"
-            )
+            raise FileNotFoundError(f"期望 1 个 py3-none-any wheel，实际 {len(wheels)} 个")
         if not is_universal_wheel(wheels[0]):
             raise FileNotFoundError(
                 f"wheel 应为 py3-none-any，实际: {wheels[0].name}\n"
@@ -186,16 +182,7 @@ def run_streaming(cmd: list[str], *, prefix: str = "") -> None:
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}
     print(f"  $ {' '.join(cmd)}", flush=True)
 
-    proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env=env,
-        bufsize=1,
-    )
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env, bufsize=1)
     assert proc.stdout is not None
 
     def _reader() -> None:
@@ -287,52 +274,15 @@ def confirm_upload(files: list[Path], repository: str, version: str) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description=__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-    )
-    parser.add_argument(
-        "--dist-dir",
-        type=Path,
-        default=DEFAULT_DIST_DIR,
-        help=f"发行包目录（默认: {DEFAULT_DIST_DIR}）",
-    )
-    parser.add_argument(
-        "--repository",
-        choices=sorted(REPOSITORY_URLS),
-        default="pypi",
-        help="上传目标（默认: pypi）",
-    )
-    parser.add_argument(
-        "--require-all",
-        action="store_true",
-        help="要求 dist/ 中有 sdist + 1 个 py3-none-any wheel",
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="只检查并列出文件，不上传",
-    )
-    parser.add_argument(
-        "--skip-check",
-        action="store_true",
-        help="跳过 twine check",
-    )
-    parser.add_argument(
-        "--skip-existing",
-        action="store_true",
-        help="已存在的文件跳过（twine --skip-existing）",
-    )
-    parser.add_argument(
-        "--yes", "-y",
-        action="store_true",
-        help="跳过交互确认",
-    )
-    parser.add_argument(
-        "--token",
-        default=None,
-        help="PyPI API Token（也可用 TWINE_PASSWORD 环境变量）",
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dist-dir", type=Path, default=DEFAULT_DIST_DIR, help=f"发行包目录（默认: {DEFAULT_DIST_DIR}）")
+    parser.add_argument("--repository", choices=sorted(REPOSITORY_URLS), default="pypi", help="上传目标（默认: pypi）")
+    parser.add_argument("--require-all", action="store_true", help="要求 dist/ 中有 sdist + 1 个 py3-none-any wheel")
+    parser.add_argument("--dry-run", action="store_true", help="只检查并列出文件，不上传")
+    parser.add_argument("--skip-check", action="store_true", help="跳过 twine check")
+    parser.add_argument("--skip-existing", action="store_true", help="已存在的文件跳过（twine --skip-existing）")
+    parser.add_argument("--yes", "-y", action="store_true", help="跳过交互确认")
+    parser.add_argument("--token", default=None, help="PyPI API Token（也可用 TWINE_PASSWORD 环境变量）")
     args = parser.parse_args()
 
     name, version = read_project_meta()

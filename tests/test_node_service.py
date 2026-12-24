@@ -63,12 +63,7 @@ class TestNodeBinary:
         import subprocess
 
         node = node_runtime.get_node_bin()
-        result = subprocess.run(
-            [str(node), "--version"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
+        result = subprocess.run([str(node), "--version"], capture_output=True, text=True, timeout=10)
         assert result.returncode == 0, f"node --version failed: {result.stderr}"
         version = result.stdout.strip()
         print(f"\n  Node version: {version}")

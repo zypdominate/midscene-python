@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from . import node_runtime
 from .base_agent import BaseAgent
 from .config import MidsceneConfig
 from .drivers import PuppeteerDriver, WebDriver
@@ -23,7 +24,8 @@ class MidsceneWebAgent(BaseAgent):
     """AI 驱动的网页操作接口。
 
     继承自 :class:`midscene.BaseAgent`，复用全部跨平台 ``ai_*`` 方法，
-    并扩展网页导航专有操作。默认使用 Puppeteer 驱动（首次运行会自动下载 Chromium）。
+    并扩展网页导航专有操作。默认使用 Puppeteer 驱动；所需浏览器在首次使用时
+    自动下载到 ``~/.midscene/browsers/``（可用 ``MIDSCENE_BROWSERS_DIR`` 指定目录）。
     """
 
     SERVICE_SPEC = WEB_SERVICE_SPEC
@@ -52,6 +54,7 @@ class MidsceneWebAgent(BaseAgent):
             create_params["url"] = url
         if cache:
             create_params["cache"] = cache
+        node_runtime.ensure_browser_installed(WEB_SERVICE_SPEC, create_params)
         super().__init__(config, create_params=create_params)
 
     def on_session_created(self, result: dict[str, Any]) -> None:

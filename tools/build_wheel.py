@@ -104,11 +104,7 @@ def main() -> None:
     print(f"{'=' * 60}")
     for artifact in sorted(DIST_DIR.iterdir()):
         size = artifact.stat().st_size
-        label = (
-            f"{size / 1024 / 1024:.1f} MB"
-            if size > 1024 * 1024
-            else f"{size / 1024:.0f} KB"
-        )
+        label = f"{size / 1024 / 1024:.1f} MB" if size > 1024 * 1024 else f"{size / 1024:.0f} KB"
         print(f"  ✓ {artifact.name:<55} {label}")
 
 

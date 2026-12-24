@@ -80,6 +80,7 @@ pip install midscene[pytest]
 | ADB | 已安装并在 PATH 中（`adb devices` 能看到目标设备） |
 | AI API | 支持 OpenAI 兼容接口的视觉模型（如 qwen-vl-max、GPT-4o） |
 | Node.js | **无需预装**；首次使用自动下载到 `~/.midscene/node_runtime/`（wheel 不内置 Node） |
+| 浏览器（仅 Web） | **无需预装**；首次使用按驱动自动下载到 `~/.midscene/browsers/`，可用 `MIDSCENE_BROWSERS_DIR` 指定其他目录 |
 
 ---
 
@@ -98,6 +99,7 @@ MIDSCENE_MODEL_FAMILY=doubao-seed
 ```
 
 > **首次使用**：还会自动下载 Node.js / npm 到 `~/.midscene/node_runtime/`（需访问 nodejs.org；与系统是否已安装 Node 无关）。
+> Web 平台另会按驱动自动下载浏览器到 `~/.midscene/browsers/`（Puppeteer 的 Chrome / Playwright 的 Chromium，含 headless shell）。
 
 ### 2. 编写测试
 
@@ -178,7 +180,7 @@ agent = MidsceneWebAgent(
 
 网页专有方法：`goto` / `back` / `forward` / `reload` / `current_url` / `current_title`、多标签（`new_tab` / `list_tabs` / `switch_tab` / `close_tab`）、`set_viewport`、`wait_for_selector` / `wait_for_navigation`、`run_script`、Cookie（`set_cookies` / `get_cookies` / `clear_cookies`）、`set_input_files`、`get_screenshot(full_page=...)`、`ai_hover` / `ai_right_click`，以及全部跨平台 `ai_*` 方法。
 
-`PuppeteerDriver` / `PlaywrightDriver` 均可用 `dialog_action="accept"|"dismiss"` 配置原生对话框处理（默认 accept）。`PlaywrightDriver` 额外支持 `browser_type="chromium"|"firefox"|"webkit"`（默认 `chromium`，`npm install` 会自动下载；`firefox` / `webkit` 需自行先执行 `npx playwright install firefox`/`webkit`）。
+`PuppeteerDriver` / `PlaywrightDriver` 均可用 `dialog_action="accept"|"dismiss"` 配置原生对话框处理（默认 accept）。`PlaywrightDriver` 额外支持 `browser_type="chromium"|"firefox"|"webkit"`（默认 `chromium`），所需浏览器在首次使用时自动下载到 `~/.midscene/browsers/`。
 
 ---
 
@@ -321,6 +323,7 @@ agent = MidsceneAndroidAgent("emulator-5556", config)
 | `MIDSCENE_MODEL_API_KEY` | ✅ | API Key |
 | `MIDSCENE_MODEL_NAME` | ✅ | 模型名称 |
 | `MIDSCENE_MODEL_FAMILY` | ❌ | 模型家族 |
+| `MIDSCENE_BROWSERS_DIR` | ❌ | Web 浏览器安装目录，默认 `~/.midscene/browsers` |
 
 ### 缓存配置（Cache）
 
@@ -592,8 +595,8 @@ src/midscene/
 ├── base_agent.py          # BaseAgent：跨平台 ai_* 方法 + RPC 通道
 ├── agent_android.py       # MidsceneAndroidAgent(BaseAgent) + 设备/系统方法
 ├── agent_web.py           # MidsceneWebAgent(BaseAgent) + 网页导航/等待/脚本执行
-├── drivers.py             # PuppeteerDriver / PlaywrightDriver（实现）+ Bridge（占位）
-├── node_runtime.py        # Node/npm 下载、缓存失效判定、npm install、ServiceSpec
+├── drivers.py             # PuppeteerDriver / PlaywrightDriver
+├── node_runtime.py        # Node/npm 下载、缓存失效判定、npm install、浏览器探测与安装、ServiceSpec
 ├── node_service.py        # NodeService（子进程 + JSON-RPC）与进程级注册表
 ├── pytest_plugin.py       # pytest11 入口：fixture + 失败截图/报告
 ├── py.typed
@@ -605,6 +608,7 @@ src/midscene/
 # ~/.midscene/node_runtime/          ← Node + npm
 # ~/.midscene/android/node_service/  ← npm install @midscene/android
 # ~/.midscene/web/node_service/      ← npm install @midscene/web + puppeteer
+# ~/.midscene/browsers/              ← Web 浏览器（puppeteer/ + playwright/），可用 MIDSCENE_BROWSERS_DIR 改位置
 
 tests/                     # Android + Web 测试集中在根目录
 tools/

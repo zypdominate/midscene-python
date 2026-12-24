@@ -68,9 +68,7 @@ class TestBasicAndroidActions:
 
         # 提取页面上的设置分类名称
         # 这里演示了如何获取列表中的多个项
-        items = agent.ai_query(
-            'string[] // 页面上可见的所有设置选项标题'
-        )
+        items = agent.ai_query("string[] // 页面上可见的所有设置选项标题")
         assert isinstance(items, list)
         assert len(items) > 0
         print(f"\n  Detected settings: {items}")

@@ -47,14 +47,7 @@ DEFAULT_ARTIFACT_DIR = "midscene_artifacts"
 
 def safe_filename(nodeid: str) -> str:
     """将 pytest node ID 转换为适合作为文件名的字符串。"""
-    return (
-        nodeid.replace("/", "_")
-        .replace("\\", "_")
-        .replace("::", "__")
-        .replace(" ", "_")
-        .replace("[", "_")
-        .replace("]", "_")
-    )
+    return nodeid.replace("/", "_").replace("\\", "_").replace("::", "__").replace(" ", "_").replace("[", "_").replace("]", "_")
 
 
 def bind_agent(item: Any, agent: Any, artifact_dir: str) -> None:
@@ -97,9 +90,7 @@ def try_capture_screenshot(
 
         screenshot_path = artifact_dir / f"{safe_name}.png"
         screenshot_path.write_bytes(png_bytes)
-        rep.sections.append(
-            ("midscene | 失败截图", f"已保存至：{screenshot_path.resolve()}")
-        )
+        rep.sections.append(("midscene | 失败截图", f"已保存至：{screenshot_path.resolve()}"))
         logger.info("midscene: 截图已保存 → %s", screenshot_path.resolve())
     except Exception as exc:
         logger.debug("midscene: 截图失败: %s", exc)
@@ -111,9 +102,7 @@ def try_attach_report_path(agent: Any, rep: Any) -> None:
     try:
         report_path = agent.get_report_file()
         if report_path:
-            rep.sections.append(
-                ("midscene | 执行报告", f"已保存至：{Path(report_path).resolve()}")
-            )
+            rep.sections.append(("midscene | 执行报告", f"已保存至：{Path(report_path).resolve()}"))
     except Exception as exc:
         logger.debug("midscene: 获取报告路径失败: %s", exc)
 
@@ -131,9 +120,7 @@ def try_attach_report_html(
             return
         report_path = artifact_dir / f"{safe_name}.html"
         report_path.write_text(html, encoding="utf-8")
-        rep.sections.append(
-            ("midscene | 报告 HTML", f"已保存至：{report_path.resolve()}")
-        )
+        rep.sections.append(("midscene | 报告 HTML", f"已保存至：{report_path.resolve()}"))
         logger.info("midscene: 报告 HTML 已保存 → %s", report_path.resolve())
     except Exception as exc:
         logger.debug("midscene: 报告 HTML 保存失败: %s", exc)
@@ -215,14 +202,8 @@ def midscene_android_agent(
     from .agent_android import MidsceneAndroidAgent
     from .config import MidsceneConfig
 
-    device_id: str | None = (
-            request.config.getoption("--midscene-device", default=None)
-            or os.environ.get("MIDSCENE_DEVICE_ID")
-            or os.environ.get("ANDROID_DEVICE_ID")
-    )
-    artifact_dir: str = request.config.getoption(
-        "--midscene-artifact-dir", default=DEFAULT_ARTIFACT_DIR
-    )
+    device_id: str | None = request.config.getoption("--midscene-device", default=None) or os.environ.get("MIDSCENE_DEVICE_ID") or os.environ.get("ANDROID_DEVICE_ID")
+    artifact_dir: str = request.config.getoption("--midscene-artifact-dir", default=DEFAULT_ARTIFACT_DIR)
 
     config = MidsceneConfig.from_env()
     agent = MidsceneAndroidAgent(device_id, config)
@@ -262,14 +243,9 @@ def midscene_web_agent(
     from .config import MidsceneConfig
     from .drivers import PuppeteerDriver
 
-    url: str | None = (
-            request.config.getoption("--midscene-url", default=None)
-            or os.environ.get("MIDSCENE_WEB_URL")
-    )
+    url: str | None = request.config.getoption("--midscene-url", default=None) or os.environ.get("MIDSCENE_WEB_URL")
     headed: bool = request.config.getoption("--midscene-headed", default=False)
-    artifact_dir: str = request.config.getoption(
-        "--midscene-artifact-dir", default=DEFAULT_ARTIFACT_DIR
-    )
+    artifact_dir: str = request.config.getoption("--midscene-artifact-dir", default=DEFAULT_ARTIFACT_DIR)
 
     config = MidsceneConfig.from_env()
     driver = PuppeteerDriver(headless=not headed)

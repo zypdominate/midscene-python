@@ -99,6 +99,9 @@ class NodeService:
             **self._config.to_node_env(),
             "PORT": "0",  # OS 分配空闲端口，避免冲突
             "NODE_PATH": str(cache_dir / "node_modules"),
+            # 浏览器目录与 node_runtime.ensure_browser 保持一致
+            **node_runtime.browser_cache_env("puppeteer"),
+            **node_runtime.browser_cache_env("playwright"),
         }
         # SDK 的运行目录（log/ + report/）默认相对 Node 进程 cwd，即缓存目录
         # ~/.midscene/<platform>/node_service/，日志和报告在项目里看不到。
@@ -109,17 +112,9 @@ class NodeService:
         env = node_runtime.make_node_env(node_bin, extra=extra)
 
         logger.debug("Spawning Node service: %s %s", node_bin.name, service_js)
-        self._proc = subprocess.Popen(
-            [str(node_bin), str(service_js)],
-            cwd=str(cache_dir),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-        )
+        self._proc = subprocess.Popen([str(node_bin), str(service_js)], cwd=str(cache_dir), env=env,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                                      errors="replace", bufsize=1)
 
         # stderr 先消费：就绪信号只从 stdout 读，两者不冲突；但若等就绪之后才开始
         # 消费 stderr，启动期 stderr 输出量大时管道会被写满，Node 会卡住直到超时。
@@ -128,10 +123,8 @@ class NodeService:
         # service.js 的 console.log 会持续写 stdout；必须 drain，否则管道写满会阻塞 Node。
         threading.Thread(target=self._drain_stdout, daemon=True).start()
 
-        logger.info(
-            "Midscene Node service (%s) ready  port=%d  pid=%d  node=%s",
-            self._spec.name, self._port, self._proc.pid, node_bin.name,
-        )
+        logger.info("Midscene Node service (%s) ready  port=%d  pid=%d  node=%s",
+                    self._spec.name, self._port, self._proc.pid, node_bin.name)
 
     def _wait_ready(self, timeout: float = START_TIMEOUT) -> int:
         """读取 stdout 直到看到就绪信号行 ``MIDSCENE_SERVICE_READY:{port}``。"""
@@ -141,10 +134,8 @@ class NodeService:
         while time.monotonic() < deadline:
             if self._proc.poll() is not None:
                 raise MidsceneNodeServiceError(
-                    f"Node service exited unexpectedly "
-                    f"(code={self._proc.returncode}).\nstderr:\n"
-                    + "\n".join(self._stderr_tail)
-                )
+                    f"Node service exited unexpectedly (code={self._proc.returncode}).\nstderr:\n" + "\n".join(
+                        self._stderr_tail))
             line = self._proc.stdout.readline()
             if not line:
                 time.sleep(0.05)
@@ -154,9 +145,7 @@ class NodeService:
             if line.startswith(READY_PREFIX):
                 return int(line.split(":", 1)[1])
 
-        raise MidsceneNodeServiceError(
-            f"Midscene Node service did not become ready within {timeout}s"
-        )
+        raise MidsceneNodeServiceError(f"Midscene Node service did not become ready within {timeout}s")
 
     def _drain_stdout(self) -> None:
         """持续消费 stdout，防止管道满阻塞子进程。"""
@@ -197,46 +186,28 @@ class NodeService:
             return self._post(method, timeout, **params)
         except requests.ConnectionError as exc:
             if self.is_running():
-                raise MidsceneNodeServiceError(
-                    f"Failed to reach Node service for method {method!r}: {exc}"
-                ) from exc
-            logger.warning(
-                "Node service (%s) appears down during %r; restarting and retrying once.",
-                self._spec.name, method,
-            )
+                raise MidsceneNodeServiceError(f"Failed to reach Node service for method {method!r}: {exc}") from exc
+            logger.warning("Node service (%s) appears down during %r; restarting and retrying once.",
+                           self._spec.name, method)
             self.ensure_started()
             try:
                 return self._post(method, timeout, **params)
             except requests.RequestException as exc2:
                 raise MidsceneNodeServiceError(
-                    f"Node service unavailable after restart for method {method!r}: {exc2}"
-                ) from exc2
+                    f"Node service unavailable after restart for method {method!r}: {exc2}") from exc2
         except requests.RequestException as exc:
-            raise MidsceneNodeServiceError(
-                f"RPC transport error for method {method!r}: {exc}"
-            ) from exc
+            raise MidsceneNodeServiceError(f"RPC transport error for method {method!r}: {exc}") from exc
 
     def _post(self, method: str, timeout: int, **params: Any) -> dict[str, Any]:
         payload = {key: value for key, value in params.items() if value is not None}
-        resp = requests.post(
-            f"http://127.0.0.1:{self.port}/rpc",
-            json={
-                "jsonrpc": "2.0",
-                "id": str(uuid.uuid4()),
-                "method": method,
-                "params": payload,
-            },
-            timeout=timeout,
-        )
+        resp = requests.post(f"http://127.0.0.1:{self.port}/rpc",
+                             json={"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": method, "params": payload},
+                             timeout=timeout)
         resp.raise_for_status()
         body = resp.json()
         if "error" in body:
             err = body["error"]
-            raise MidsceneRPCError(
-                err.get("message", "RPC error"),
-                err.get("code", -1),
-                err.get("stack"),
-            )
+            raise MidsceneRPCError(err.get("message", "RPC error"), err.get("code", -1), err.get("stack"))
         return body.get("result", {})
 
 

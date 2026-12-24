@@ -8,6 +8,7 @@ Node 运行时与平台 Node 服务的安装 / 缓存管理。
 2. 把包内 ``node_services/<platform>/`` 的 ``package.json`` + ``service.js`` 同步到
    ``~/.midscene/<platform>/node_service/``。
 3. 缓存过期时在该目录执行 ``npm install``。
+4. Web 平台按需把浏览器安装到 ``~/.midscene/browsers/``（见 :func:`ensure_browser_installed`）。
 
 PyPI 包不携带 Node/npm 大文件；pip install 后由 :func:`ensure_node_service` 懒触发。
 
@@ -18,6 +19,7 @@ PyPI 包不携带 Node/npm 大文件；pip install 后由 :func:`ensure_node_ser
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import platform
@@ -30,6 +32,7 @@ import threading
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import requests
 
@@ -49,6 +52,12 @@ NODE_RUNTIME_NPM = NODE_RUNTIME_CACHE / "npm"
 NODE_VERSION_FILE = NODE_RUNTIME_CACHE / ".node_version"
 
 NPM_INSTALL_TIMEOUT = 300  # 秒
+
+#: 浏览器安装超时（Chromium 约 150–200 MB）
+BROWSER_INSTALL_TIMEOUT = 900  # 秒
+
+#: 覆盖浏览器安装根目录的环境变量（默认 ``~/.midscene/browsers``）
+BROWSERS_DIR_ENV = "MIDSCENE_BROWSERS_DIR"
 
 #: 随 wheel 分发的 Node 服务源码（package.json 变更需重新 npm install）
 SERVICE_SOURCE_FILES = ("package.json", "service.js")
@@ -162,11 +171,11 @@ def get_cached_npm_cli() -> Path:
 
 
 def is_node_runtime_ready(
-    bin_dir: Path = NODE_RUNTIME_BIN,
-    npm_dir: Path = NODE_RUNTIME_NPM,
-    *,
-    version: str | None = None,
-    platform_key: str | None = None,
+        bin_dir: Path = NODE_RUNTIME_BIN,
+        npm_dir: Path = NODE_RUNTIME_NPM,
+        *,
+        version: str | None = None,
+        platform_key: str | None = None,
 ) -> bool:
     version = version or get_node_version()
     platform_key = platform_key or detect_current_platform()
@@ -216,9 +225,9 @@ def chmod_executable(path: Path) -> None:
 
 
 def extract_node_binary(
-    archive_path: Path,
-    bin_path_in_archive: str,
-    output_path: Path,
+        archive_path: Path,
+        bin_path_in_archive: str,
+        output_path: Path,
 ) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -280,12 +289,12 @@ def extract_npm_from_zip(archive_path: Path, npm_prefix: str, dest: Path) -> Non
 
 
 def install_node_runtime(
-    bin_dir: Path,
-    npm_dir: Path,
-    platform_key: str,
-    version: str,
-    *,
-    extract_npm: bool = True,
+        bin_dir: Path,
+        npm_dir: Path,
+        platform_key: str,
+        version: str,
+        *,
+        extract_npm: bool = True,
 ) -> Path:
     """下载并解压 Node + npm 到指定目录，返回 node 可执行文件路径。"""
     config = PLATFORMS[platform_key]
@@ -319,17 +328,10 @@ def install_node_runtime(
 
 def verify_npm(node_bin: Path, npm_dir: Path) -> None:
     npm_cli = npm_cli_path(npm_dir)
-    result = subprocess.run(
-        [str(node_bin), str(npm_cli), "--version"],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    result = subprocess.run([str(node_bin), str(npm_cli), "--version"], capture_output=True, text=True, timeout=30)
     if result.returncode != 0:
         raise MidsceneSetupError(
-            f"npm verification failed (exit={result.returncode})\n"
-            f"stdout: {result.stdout}\nstderr: {result.stderr}"
-        )
+            f"npm verification failed (exit={result.returncode})\nstdout: {result.stdout}\nstderr: {result.stderr}")
     logger.debug("npm verification OK: v%s", result.stdout.strip())
 
 
@@ -357,24 +359,14 @@ def ensure_node_runtime() -> Path:
     )
 
     try:
-        node_bin = install_node_runtime(
-            NODE_RUNTIME_BIN,
-            NODE_RUNTIME_NPM,
-            platform_key,
-            version,
-        )
+        node_bin = install_node_runtime(NODE_RUNTIME_BIN, NODE_RUNTIME_NPM, platform_key, version)
         verify_npm(node_bin, NODE_RUNTIME_NPM)
     except requests.RequestException as exc:
         raise MidsceneSetupError(
-            f"Failed to download Node.js from nodejs.org: {exc}\n"
-            "Check network connectivity or set MIDSCENE_NODE_VERSION."
-        ) from exc
+            f"Failed to download Node.js from nodejs.org: {exc}\nCheck network connectivity or set MIDSCENE_NODE_VERSION.") from exc
 
     NODE_VERSION_FILE.write_text(version, encoding="utf-8")
-    print(
-        f"[midscene] Node runtime ready (v{version}, {platform_key}).",
-        flush=True,
-    )
+    print(f"[midscene] Node runtime ready (v{version}, {platform_key}).", flush=True)
     return node_bin
 
 
@@ -402,9 +394,7 @@ def get_npm_cli() -> Path:
     npm_cli = get_cached_npm_cli()
     if not npm_cli.is_file():
         raise MidsceneSetupError(
-            f"Bundled npm-cli.js not found: {npm_cli}\n"
-            "First use requires network access to nodejs.org."
-        )
+            f"Bundled npm-cli.js not found: {npm_cli}\nFirst use requires network access to nodejs.org.")
     return npm_cli
 
 
@@ -489,10 +479,7 @@ def is_bundled_source_newer_than_cache(spec: ServiceSpec) -> bool:
         src = spec.source_dir / name
         dst = spec.cache_dir / name
         if not src.is_file():
-            raise MidsceneSetupError(
-                f"Missing Node service source: {src}\n"
-                "Reinstall midscene from PyPI."
-            )
+            raise MidsceneSetupError(f"Missing Node service source: {src}\nReinstall midscene from PyPI.")
         if not dst.is_file():
             return True
         if src.read_bytes() != dst.read_bytes():
@@ -567,11 +554,11 @@ def invalidate_cache(spec: ServiceSpec) -> None:
     保留：node_modules/（npm install 速度快很多）。
     """
     for name in (
-        "service.js",
-        "package.json",
-        spec.npm_done_flag.name,
-        spec.version_file.name,
-        spec.package_json_hash_file.name,
+            "service.js",
+            "package.json",
+            spec.npm_done_flag.name,
+            spec.version_file.name,
+            spec.package_json_hash_file.name,
     ):
         target = spec.cache_dir / name
         try:
@@ -582,24 +569,16 @@ def invalidate_cache(spec: ServiceSpec) -> None:
 
 
 def run_subprocess(
-    cmd: list[str],
-    cwd: Path,
-    timeout: int,
-    error_prefix: str,
-    env: dict[str, str] | None = None,
+        cmd: list[str],
+        cwd: Path,
+        timeout: int,
+        error_prefix: str,
+        env: dict[str, str] | None = None,
 ) -> None:
     """执行子进程，实时回显输出，超时/失败时抛异常。"""
-    proc = subprocess.Popen(
-        cmd,
-        cwd=str(cwd),
-        env=env,  # None 表示继承当前进程环境（内部调用不传 env 时）
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        bufsize=1,
-    )
+    # env=None 表示继承当前进程环境（内部调用不传 env 时）
+    proc = subprocess.Popen(cmd, cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            encoding="utf-8", errors="replace", bufsize=1)
     assert proc.stdout is not None
     stdout = proc.stdout
     lines: list[str] = []
@@ -618,9 +597,7 @@ def run_subprocess(
         proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         proc.kill()
-        raise MidsceneSetupError(
-            f"{error_prefix}: timed out after {timeout}s"
-        ) from exc
+        raise MidsceneSetupError(f"{error_prefix}: timed out after {timeout}s") from exc
 
     t.join(timeout=5)
 
@@ -642,11 +619,8 @@ def ensure_node_service(spec: ServiceSpec, node_bin: Path) -> None:
     sync_node_service_sources_if_needed(spec)
 
     if not is_cache_stale(spec):
-        logger.debug(
-            "Node service cache is up-to-date (v%s), skipping install. cache=%s",
-            get_current_version(),
-            spec.cache_dir,
-        )
+        logger.debug("Node service cache is up-to-date (v%s), skipping install. cache=%s", get_current_version(),
+                     spec.cache_dir)
         return
 
     current_version = get_current_version()
@@ -663,19 +637,177 @@ def ensure_node_service(spec: ServiceSpec, node_bin: Path) -> None:
 
     npm_cli = get_npm_cli()
     cmd = [str(node_bin), str(npm_cli), "install", "--omit=dev"]
-    env = make_node_env(node_bin)
+    # 浏览器不由 npm install 顺手下载到厂商默认目录，统一交给 ensure_browser 装到指定目录。
+    env = make_node_env(node_bin, extra={"PUPPETEER_SKIP_DOWNLOAD": "true", "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1"})
 
     logger.debug("npm install: %s", " ".join(cmd))
 
-    run_subprocess(
-        cmd,
-        cwd=spec.cache_dir,
-        timeout=NPM_INSTALL_TIMEOUT,
-        error_prefix="npm install failed",
-        env=env,
-    )
+    run_subprocess(cmd, cwd=spec.cache_dir, timeout=NPM_INSTALL_TIMEOUT, error_prefix="npm install failed", env=env)
 
     spec.npm_done_flag.touch()
     spec.version_file.write_text(current_version, encoding="utf-8")
     spec.package_json_hash_file.write_text(bundled_package_json_hash(spec), encoding="utf-8")
     print(f"[midscene] npm install completed for {spec.name} (v{current_version}).", flush=True)
+
+
+# ─── 浏览器：探测与按需安装 ──────────────────────────────────────────────────
+
+#: 探测浏览器是否已安装；输出 JSON，``missing`` 非空即需要安装。
+#: 参数：driver（puppeteer / playwright）、browserType、headless。
+BROWSER_PROBE_SCRIPT = """
+const fs = require('fs');
+const path = require('path');
+const [driver, browserType = 'chromium', headless = 'true'] = process.argv.slice(1);
+const result = {driver, paths: [], missing: []};
+try {
+    if (driver === 'puppeteer') {
+        const exe = require('puppeteer').executablePath();
+        result.paths.push(exe);
+        if (!fs.existsSync(exe)) result.missing.push(exe);
+    } else {
+        const engine = require('playwright')[browserType];
+        if (!engine) throw new Error(`Unknown Playwright browserType: ${browserType}`);
+        const exe = engine.executablePath();
+        result.paths.push(exe);
+        if (!fs.existsSync(exe)) result.missing.push(exe);
+        if (browserType === 'chromium' && headless !== 'false') {
+            // headless 启动用的是 chromium-headless-shell，与完整 Chromium 分开存放
+            const root = process.env.PLAYWRIGHT_BROWSERS_PATH || '';
+            const hasShell = root && fs.existsSync(root)
+                && fs.readdirSync(root).some((n) => n.startsWith('chromium_headless_shell'));
+            if (!hasShell) result.missing.push(path.join(root, 'chromium_headless_shell-*'));
+        }
+    }
+} catch (e) {
+    result.error = e && e.message ? e.message : String(e);
+}
+console.log(JSON.stringify(result));
+"""
+
+
+def get_browsers_dir() -> Path:
+    """浏览器安装根目录：``MIDSCENE_BROWSERS_DIR`` 或 ``~/.midscene/browsers``。"""
+    override = os.environ.get(BROWSERS_DIR_ENV)
+    if override:
+        return Path(override).expanduser()
+    return CACHE_DIR / "browsers"
+
+
+def browser_cache_env(driver: str) -> dict[str, str]:
+    """把指定驱动的浏览器目录指向 :func:`get_browsers_dir`。
+
+    用户已显式设置厂商环境变量（``PUPPETEER_CACHE_DIR`` / ``PLAYWRIGHT_BROWSERS_PATH``）
+    时原样保留，不覆盖。
+    """
+    root = get_browsers_dir()
+    if driver == "puppeteer":
+        key, value = "PUPPETEER_CACHE_DIR", root / "puppeteer"
+    else:
+        key, value = "PLAYWRIGHT_BROWSERS_PATH", root / "playwright"
+    if os.environ.get(key):
+        return {}
+    return {key: str(value)}
+
+
+def probe_browser(
+        spec: ServiceSpec,
+        node_bin: Path,
+        driver: str,
+        *,
+        browser_type: str = "chromium",
+        headless: bool = True,
+) -> dict[str, Any]:
+    """返回 ``{driver, paths, missing, error?}``；``missing`` 非空表示需要安装。"""
+    env = make_node_env(node_bin,
+                        extra={**browser_cache_env(driver), "NODE_PATH": str(spec.cache_dir / "node_modules")})
+    result = subprocess.run(
+        [str(node_bin), "-e", BROWSER_PROBE_SCRIPT, driver, browser_type, "true" if headless else "false"],
+        cwd=str(spec.cache_dir), env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    if result.returncode != 0:
+        raise MidsceneSetupError(f"浏览器探测失败 (exit={result.returncode}):\n{result.stderr.strip()}")
+    try:
+        return json.loads(result.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise MidsceneSetupError(f"无法解析浏览器探测结果: {result.stdout!r}") from exc
+
+
+def install_browser(
+        spec: ServiceSpec,
+        node_bin: Path,
+        driver: str,
+        *,
+        browser_type: str = "chromium",
+) -> None:
+    """用 node_modules 里自带的 CLI 把浏览器安装到指定目录。"""
+    package = "puppeteer" if driver == "puppeteer" else "playwright"
+    package_dir = spec.cache_dir / "node_modules" / package
+    manifest_path = package_dir / "package.json"
+    if not manifest_path.is_file():
+        raise MidsceneSetupError(f"未找到 {package}：{manifest_path}")
+
+    bin_entry = json.loads(manifest_path.read_text(encoding="utf-8")).get("bin")
+    relative = bin_entry.get(package) if isinstance(bin_entry, dict) else bin_entry
+    if not relative:
+        raise MidsceneSetupError(f"{package} 未声明 CLI 入口：{manifest_path}")
+    cli = package_dir / relative
+    if not cli.is_file():
+        raise MidsceneSetupError(f"{package} CLI 不存在：{cli}")
+
+    args = ["browsers", "install", "chrome"] if driver == "puppeteer" else ["install", browser_type]
+    run_subprocess([str(node_bin), str(cli), *args], cwd=spec.cache_dir, timeout=BROWSER_INSTALL_TIMEOUT,
+                   error_prefix=f"{package} 浏览器安装失败",
+                   env=make_node_env(node_bin, extra=browser_cache_env(driver)))
+
+
+def ensure_browser(
+        spec: ServiceSpec,
+        node_bin: Path,
+        driver: str,
+        *,
+        browser_type: str = "chromium",
+        headless: bool = True,
+) -> None:
+    """确保驱动所需的浏览器已安装在 :func:`get_browsers_dir` 下，缺失则安装。
+
+    未知驱动直接跳过（交由 Node 服务报错）。
+    """
+    if driver not in ("puppeteer", "playwright"):
+        logger.debug("跳过浏览器检查：未知驱动 %r", driver)
+        return
+
+    probe = probe_browser(spec, node_bin, driver, browser_type=browser_type, headless=headless)
+    if probe.get("error"):
+        raise MidsceneSetupError(f"浏览器探测出错：{probe['error']}")
+    missing = [str(p) for p in probe.get("missing", [])]
+    if not missing:
+        logger.debug("浏览器已就绪（%s）：%s", driver, probe.get("paths"))
+        return
+
+    print_banner(
+        f"Downloading browser for {driver}",
+        f"Target directory : {get_browsers_dir()}",
+        f"Missing          : {', '.join(missing)}",
+        "This may take a few minutes (requires network access).",
+    )
+    install_browser(spec, node_bin, driver, browser_type=browser_type)
+
+    probe = probe_browser(spec, node_bin, driver, browser_type=browser_type, headless=headless)
+    still_missing = [str(p) for p in probe.get("missing", [])]
+    if still_missing:
+        raise MidsceneSetupError("浏览器安装后仍缺失：\n  " + "\n  ".join(still_missing))
+    print(f"[midscene] browser ready for {driver}.", flush=True)
+
+
+def ensure_browser_installed(spec: ServiceSpec, create_params: dict[str, Any]) -> None:
+    """按驱动创建参数确保本地浏览器就绪，缺失则安装到 :func:`get_browsers_dir`。
+
+    连接已有浏览器（``cdpEndpoint``）或显式指定 ``executablePath`` 时不处理。
+    """
+    if create_params.get("cdpEndpoint") or create_params.get("executablePath"):
+        return
+
+    node_bin = get_node_bin()
+    ensure_node_service(spec, node_bin)
+    ensure_browser(spec, node_bin, str(create_params.get("driver", "")),
+                   browser_type=str(create_params.get("browserType") or "chromium"),
+                   headless=create_params.get("headless") is not False)

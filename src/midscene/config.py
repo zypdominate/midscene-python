@@ -96,10 +96,7 @@ def apply_env_overrides(config: MidsceneConfig) -> None:
     config.api_key = config.api_key or os.environ.get(ENV_KEYS["api_key"])
     config.model_name = config.model_name or os.environ.get(ENV_KEYS["model_name"])
     config.model_family = config.model_family or os.environ.get(ENV_KEYS["model_family"]) or "openai"
-    config.ai_action_context = (
-            config.ai_action_context
-            or os.environ.get(ENV_KEYS["ai_action_context"])
-    )
+    config.ai_action_context = config.ai_action_context or os.environ.get(ENV_KEYS["ai_action_context"])
 
 
 def missing_required_keys(config: MidsceneConfig) -> list[str]:

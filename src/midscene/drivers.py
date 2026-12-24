@@ -101,9 +101,8 @@ class PlaywrightDriver:
         wait_for_network_idle_timeout: ``PlaywrightAgent`` 网络空闲等待超时（毫秒）。
         dialog_action: 原生 ``alert`` / ``confirm`` / ``prompt`` 的处理方式，
             ``"accept"``（默认）或 ``"dismiss"``。
-        browser_type: 使用的浏览器引擎，``"chromium"``（默认，`npm install` 时自动
-            下载）、``"firefox"`` 或 ``"webkit"``（需自行先执行
-            ``npx playwright install firefox`` / ``webkit``，本项目不自动下载这两者）。
+        browser_type: 使用的浏览器引擎，``"chromium"``（默认）、``"firefox"`` 或 ``"webkit"``。
+            首次使用时自动下载到 ``~/.midscene/browsers/``（可用 ``MIDSCENE_BROWSERS_DIR`` 改位置）。
     """
 
     headless: bool = True
