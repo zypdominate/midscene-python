@@ -62,7 +62,7 @@ python tools/upload_pypi.py --dry-run                   # 只检查并列出 dis
 
 必填（缺失即抛 `MidsceneConfigError`）：`MIDSCENE_MODEL_BASE_URL`、`MIDSCENE_MODEL_API_KEY`、`MIDSCENE_MODEL_NAME`。`MIDSCENE_MODEL_FAMILY` 默认 `openai`；`MIDSCENE_AI_ACTION_CONTEXT` 可选。
 
-其他：`MIDSCENE_NODE_VERSION`（默认 `22.12.0`）、`MIDSCENE_DEVICE_ID` / `ANDROID_DEVICE_ID`、`MIDSCENE_WEB_URL`、`PUPPETEER_SKIP_DOWNLOAD`（CI 设为 `true`）、`MIDSCENE_RUN_DIR`（默认 `<cwd>/midscene_run`，决定日志与报告落位）、`MIDSCENE_BROWSERS_DIR`（默认 `<工程根>/midscene/browsers`，Web 浏览器安装目录）。
+其他：`MIDSCENE_NODE_VERSION`（默认 `22.12.0`）、`MIDSCENE_DEVICE_ID` / `ANDROID_DEVICE_ID`、`MIDSCENE_WEB_URL`、`PUPPETEER_SKIP_DOWNLOAD`（CI 设为 `true`）、`MIDSCENE_RUN_DIR`（默认 `<工程根>/midscene/run`，决定日志与报告落位）、`MIDSCENE_BROWSERS_DIR`（默认 `<工程根>/midscene/browsers`，Web 浏览器安装目录）。
 
 `.env` 用 `find_dotenv(usecwd=True)` 向上查找，`override=False`（真实环境变量优先）。仓库只提交 `.env.example` 模板；`.env` 与 `.env.*` 已被 `.gitignore` 忽略，**绝不要提交 `.env` 或任何密钥**。新增配置项时同步在 `.env.example` 补一行空值。
 
@@ -78,7 +78,7 @@ python tools/upload_pypi.py --dry-run                   # 只检查并列出 dis
 8. **子进程管道必须 drain**：stderr 在等就绪之前开始消费，stdout 在握手（`MIDSCENE_SERVICE_READY:{port}`）后持续消费。
 9. **Python 版本四处一致**：`requires-python >=3.13`、CI 矩阵 `3.13 / 3.14`、ruff `target-version = py313`、mypy `python_version = 3.13`（lint/type/build 用 `3.13`）。
 10. **依赖版本锁定**：Puppeteer `24.43.1`（25/26 为纯 ESM 且 Cookie API 变化）、Playwright `1.66.0`、`@midscene/android` 与 `@midscene/web` 均为 `1.20.1`。升级前先在真机/真浏览器验证。
-11. **日志与报告落在项目里，不落在缓存目录。** `NodeService._start()` 在未设置时注入 `MIDSCENE_RUN_DIR=<cwd>/midscene_run`；两端 `service.js` 的 `LOG_FILE` 基于同一个 `RUN_DIR` 的 `log/`，不要写回 `process.cwd()`。SDK 没有独立的日志目录变量，日志与报告只能一起搬。
+11. **日志与报告落在 `midscene/run/`。** `NodeService._start()` 在未设置时注入 `MIDSCENE_RUN_DIR=<工程根>/midscene/run`；两端 `service.js` 的 `LOG_FILE` 基于同一个 `RUN_DIR` 的 `log/`，不要写回 `process.cwd()`。SDK 没有独立的日志目录变量，日志与报告只能一起搬。
 12. **浏览器只装到指定目录。** `node_runtime.ensure_browser_installed()` 在建会话前调用 `ensure_browser()`：先用 Node 探测 `executablePath()` 是否存在，缺失才安装。目录由 `browser_cache_env()` 注入 `PUPPETEER_CACHE_DIR` / `PLAYWRIGHT_BROWSERS_PATH`（`NodeService._start()` 与探测/安装共用同一份），`npm install` 时设 `PUPPETEER_SKIP_DOWNLOAD` / `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` 禁止厂商默认目录下载。带 `cdpEndpoint` 或 `executablePath` 时跳过。
 13. **排版按内容判断，不机械折叠。** 参数多的调用（`subprocess.run` / `Popen` 等）写成一行，不要逐参数换行；但映射表、别名表等数据（`AI_ACT_OPTION_ALIASES`、`ENV_KEYS`、`to_create_params` 的字典）保持一项一行，对齐的横幅（`print_banner`）与多行提示文本也保持原样。
 

@@ -237,21 +237,21 @@ def test_login(midscene_android_agent):
 截图保存路径示例：
 
 ```
-midscene_artifacts/tests__test_login__test_login.png
+midscene/artifacts/tests__test_login__test_login.png
 ```
 
 ### 日志与报告位置
 
-Midscene 的运行产物默认写在**运行 pytest 的目录**下：
+Midscene 的运行产物默认写在 `<工程根>/midscene/run/`（与缓存同处一个根目录）：
 
 ```
-midscene_run/
+midscene/run/
 ├── log/                     # SDK 日志（ai-call.log / planning.log / task-runner.log …）
 │   └── midscene_service.log # Node 服务自身日志（web 为 midscene_web_service.log）
 └── report/                  # 每次会话一份 HTML 报告
 ```
 
-Node 子进程的工作目录是缓存目录 `<工程根>/midscene/<platform>/node_service/`，因此库在启动服务时会默认注入 `MIDSCENE_RUN_DIR=<当前目录>/midscene_run`，把日志和报告留在项目里。想换位置就设置该环境变量（绝对路径），例如：
+Node 子进程的工作目录是缓存目录 `<工程根>/midscene/<platform>/node_service/`，因此库在启动服务时会默认注入 `MIDSCENE_RUN_DIR=<工程根>/midscene/run`。想换位置就设置该环境变量（绝对路径），例如：
 
 ```bash
 MIDSCENE_RUN_DIR=D:/ci_output/midscene_run pytest -m device
@@ -274,7 +274,7 @@ pytest --midscene-artifact-dir /tmp/ci_artifacts tests/ -m device
 | `--midscene-device` | 自动检测 | `midscene_android_agent` 使用的 Android 设备 ID |
 | `--midscene-url` | 无 | `midscene_web_agent` 的起始页面 URL（或 `MIDSCENE_WEB_URL`） |
 | `--midscene-headed` | 关闭 | `midscene_web_agent` 以有头模式启动浏览器 |
-| `--midscene-artifact-dir` | `midscene_artifacts/` | 失败截图与报告的保存目录 |
+| `--midscene-artifact-dir` | `<工程根>/midscene/artifacts/` | 失败截图与报告的保存目录 |
 
 `midscene_web_agent` 用法：
 
@@ -498,7 +498,7 @@ for event in agent.get_progress_events():
     print(event["phase"], event["data"])
 ```
 
-pytest 插件在用例失败时会把截图与报告 HTML 一并写入 `--midscene-artifact-dir`（默认 `midscene_artifacts/`）。
+pytest 插件在用例失败时会把截图与报告 HTML 一并写入 `--midscene-artifact-dir`（默认 `<工程根>/midscene/artifacts/`）。
 
 ### 设备确定性信息（Android，不消耗 AI）
 

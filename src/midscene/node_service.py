@@ -20,7 +20,6 @@ import threading
 import time
 import uuid
 from collections import deque
-from pathlib import Path
 from typing import Any
 
 import requests
@@ -99,11 +98,10 @@ class NodeService:
             **node_runtime.browser_cache_env("puppeteer"),
             **node_runtime.browser_cache_env("playwright"),
         }
-        # SDK 的运行目录（log/ + report/）默认相对 Node 进程 cwd，即缓存目录
-        # <工程根>/midscene/<platform>/node_service/，日志和报告在项目里看不到。
-        # 未显式设置时改为当前项目下的 midscene_run/。
+        # SDK 的运行目录（log/ + report/）默认相对 Node 进程 cwd，即 node_service 缓存目录。
+        # 未显式设置时改为 <工程根>/midscene/run/，与缓存同处一个根目录。
         if not os.environ.get("MIDSCENE_RUN_DIR"):
-            extra["MIDSCENE_RUN_DIR"] = str(Path.cwd() / "midscene_run")
+            extra["MIDSCENE_RUN_DIR"] = str(node_runtime.CACHE_DIR / "run")
 
         env = node_runtime.make_node_env(node_bin, extra=extra)
 

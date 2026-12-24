@@ -32,6 +32,8 @@ if TYPE_CHECKING:
     from .agent_android import MidsceneAndroidAgent
     from .agent_web import MidsceneWebAgent
 
+from .node_runtime import CACHE_DIR
+
 logger = logging.getLogger("midscene.pytest")
 
 SCREENSHOT_DATA_URI_PREFIX = "data:image/png;base64,"
@@ -39,7 +41,7 @@ SCREENSHOT_DATA_URI_PREFIX = "data:image/png;base64,"
 # 挂在 pytest.Item 上用于跨 hook/fixture 传递数据的属性名
 ATTR_AGENT = "_midscene_agent"
 ATTR_ARTIFACT_DIR = "_midscene_artifact_dir"
-DEFAULT_ARTIFACT_DIR = "midscene_artifacts"
+DEFAULT_ARTIFACT_DIR = str(CACHE_DIR / "artifacts")
 
 
 # ── 失败产物采集 ──────────────────────────────────────────────────────────────
@@ -144,7 +146,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         action="store",
         default=DEFAULT_ARTIFACT_DIR,
         metavar="DIR",
-        help="失败时保存截图和 Midscene 报告路径的目录（默认：midscene_artifacts/）",
+        help="失败时保存截图和 Midscene 报告路径的目录（默认：<工程根>/midscene/artifacts/）",
     )
 
 
