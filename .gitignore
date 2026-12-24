@@ -1,5 +1,6 @@
-# Node 运行时（体积大，运行时下载到用户缓存，不提交、不打包）
-~/.midscene/
+# Node 运行时与依赖缓存（体积大，运行时下载到工程根目录，不提交、不打包）
+# 必须带前导斜杠：否则会连 src/midscene/ 一起忽略
+/midscene/
 
 # 误生成在仓库内的 Node 服务日志（含轮转 .1）
 **/midscene_service.log*

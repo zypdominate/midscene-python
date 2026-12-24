@@ -31,7 +31,7 @@ python tools/build_wheel.py --clean
 | `midscene-<version>-py3-none-any.whl` | 纯 Python，与平台无关 |
 | `midscene-<version>.tar.gz` | 源码分发 |
 
-wheel **不内置** Node.js，用户首次运行时下载到 `~/.midscene/node_runtime/`；
+wheel **不内置** Node.js，用户首次运行时下载到 `<工程根>/midscene/node_runtime/`；
 wheel 只携带两个平台的 Node 服务源码（`package.json` + `service.js`），`npm install` 按需懒触发。
 
 ## 校验产物

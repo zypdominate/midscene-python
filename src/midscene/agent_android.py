@@ -10,7 +10,7 @@ from .config import MidsceneConfig
 from .node_runtime import ServiceSpec
 from .node_service import NodeService, get_service
 
-#: Android 平台的 Node 服务定义（缓存在 ~/.midscene/android/node_service/）
+#: Android 平台的 Node 服务定义（缓存在 <工程根>/midscene/android/node_service/）
 ANDROID_SERVICE_SPEC = ServiceSpec(
     name="android",
     source_dir=Path(__file__).parent / "node_services" / "android",

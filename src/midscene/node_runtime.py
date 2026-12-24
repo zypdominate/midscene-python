@@ -3,12 +3,12 @@ Node 运行时与平台 Node 服务的安装 / 缓存管理。
 
 三件事，按顺序：
 
-1. 首次使用时从 nodejs.org 下载 Node 二进制与 npm，缓存到 ``~/.midscene/node_runtime/``
+1. 首次使用时从 nodejs.org 下载 Node 二进制与 npm，缓存到 ``<工程根>/midscene/node_runtime/``
    （android / web 共享这一份）。
 2. 把包内 ``node_services/`` 的源码（各平台 ``package.json`` + ``service.js``，以及两端共用的
-   ``common.js``）同步到 ``~/.midscene/<platform>/node_service/``。
+   ``common.js``）同步到 ``<工程根>/midscene/<platform>/node_service/``。
 3. 缓存过期时在该目录执行 ``npm install``。
-4. Web 平台按需把浏览器安装到 ``~/.midscene/browsers/``（见 :func:`ensure_browser_installed`）。
+4. Web 平台按需把浏览器安装到 ``<工程根>/midscene/browsers/``（见 :func:`ensure_browser_installed`）。
 
 PyPI 包不携带 Node/npm 大文件；pip install 后由 :func:`ensure_node_service` 懒触发。
 
@@ -44,8 +44,19 @@ logger = logging.getLogger("midscene.runtime")
 
 DEFAULT_NODE_VERSION = "22.12.0"
 
+def _project_root() -> Path:
+    """向上查找 ``pyproject.toml`` 定位工程根目录，找不到则退回当前工作目录。
+
+    """
+    cwd = Path.cwd()
+    for candidate in (cwd, *cwd.parents):
+        if (candidate / "pyproject.toml").is_file():
+            return candidate
+    return cwd
+
+
 #: 缓存根目录：android / web 共享 node_runtime，各平台 node_service 分目录存放
-CACHE_DIR = Path.home() / ".midscene"
+CACHE_DIR = _project_root() / "midscene"
 NODE_RUNTIME_CACHE = CACHE_DIR / "node_runtime"
 NODE_RUNTIME_BIN = NODE_RUNTIME_CACHE / "bin"
 NODE_RUNTIME_NPM = NODE_RUNTIME_CACHE / "npm"
@@ -56,7 +67,7 @@ NPM_INSTALL_TIMEOUT = 300  # 秒
 #: 浏览器安装超时（Chromium 约 150–200 MB）
 BROWSER_INSTALL_TIMEOUT = 900  # 秒
 
-#: 覆盖浏览器安装根目录的环境变量（默认 ``~/.midscene/browsers``）
+#: 覆盖浏览器安装根目录的环境变量（默认 ``<工程根>/midscene/browsers``）
 BROWSERS_DIR_ENV = "MIDSCENE_BROWSERS_DIR"
 
 #: 随 wheel 分发的 Node 服务源码（package.json 变更需重新 npm install）
@@ -100,7 +111,7 @@ class ServiceSpec:
 
     Attributes:
         name: 缓存命名空间，如 ``"android"`` / ``"web"``。决定缓存目录
-            ``~/.midscene/<name>/node_service/``。
+            ``<工程根>/midscene/<name>/node_service/``。
         source_dir: 包内 ``node_services/<platform>`` 目录（bundled package.json + service.js）。
         label: 人类可读标签，仅用于日志/横幅，如 ``"@midscene/android"``。
     """
@@ -316,7 +327,7 @@ def verify_npm(node_bin: Path, npm_dir: Path) -> None:
 
 def ensure_node_runtime() -> Path:
     """
-    确保当前平台的 Node + npm 已缓存到 ``~/.midscene/node_runtime/``。
+    确保当前平台的 Node + npm 已缓存到 ``<工程根>/midscene/node_runtime/``。
 
     Returns:
         Node 可执行文件路径。
@@ -353,7 +364,7 @@ def ensure_node_runtime() -> Path:
 
 
 def get_node_bin() -> Path:
-    """返回 Node 可执行文件路径（首次使用自动下载到 ~/.midscene/node_runtime/）。"""
+    """返回 Node 可执行文件路径（首次使用自动下载到 <工程根>/midscene/node_runtime/）。"""
     path = ensure_node_runtime()
 
     if platform.system().lower() != "windows":
@@ -664,7 +675,7 @@ console.log(JSON.stringify(result));
 
 
 def get_browsers_dir() -> Path:
-    """浏览器安装根目录：``MIDSCENE_BROWSERS_DIR`` 或 ``~/.midscene/browsers``。"""
+    """浏览器安装根目录：``MIDSCENE_BROWSERS_DIR`` 或 ``<工程根>/midscene/browsers``。"""
     override = os.environ.get(BROWSERS_DIR_ENV)
     if override:
         return Path(override).expanduser()

@@ -114,7 +114,7 @@ class PlaywrightDriver(BaseDriver):
         dialog_action: 原生 ``alert`` / ``confirm`` / ``prompt`` 的处理方式，
             ``"accept"``（默认）或 ``"dismiss"``。
         browser_type: 使用的浏览器引擎，``"chromium"``（默认）、``"firefox"`` 或 ``"webkit"``。
-            首次使用时自动下载到 ``~/.midscene/browsers/``（可用 ``MIDSCENE_BROWSERS_DIR`` 改位置）。
+            首次使用时自动下载到 ``<工程根>/midscene/browsers/``（可用 ``MIDSCENE_BROWSERS_DIR`` 改位置）。
     """
 
     driver_name: ClassVar[str] = "playwright"

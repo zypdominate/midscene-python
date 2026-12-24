@@ -100,7 +100,7 @@ class NodeService:
             **node_runtime.browser_cache_env("playwright"),
         }
         # SDK 的运行目录（log/ + report/）默认相对 Node 进程 cwd，即缓存目录
-        # ~/.midscene/<platform>/node_service/，日志和报告在项目里看不到。
+        # <工程根>/midscene/<platform>/node_service/，日志和报告在项目里看不到。
         # 未显式设置时改为当前项目下的 midscene_run/。
         if not os.environ.get("MIDSCENE_RUN_DIR"):
             extra["MIDSCENE_RUN_DIR"] = str(Path.cwd() / "midscene_run")

@@ -2,7 +2,7 @@
 """
 构建 `midscene` 发行包（py3-none-any wheel + sdist）。
 
-Node 二进制与 npm 不打入包内；用户 pip install 后首次运行自动下载到 ~/.midscene/。
+Node 二进制与 npm 不打入包内；用户 pip install 后首次运行自动下载到 <工程根>/midscene/。
 wheel 仅携带两个平台的 Node 服务源码（package.json + service.js），npm install 按需懒触发。
 
 前置条件：已安装开发依赖（含 build / twine）

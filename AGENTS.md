@@ -52,7 +52,9 @@ python tools/build_wheel.py --clean && twine check dist/*   # 构建校验（CI 
 python tools/upload_pypi.py --dry-run                   # 只检查并列出 dist/ 产物，不上传
 ```
 
-首次运行会联网下载 Node 到 `~/.midscene/node_runtime/` 并按需 `npm install`（约 1–2 分钟）。
+首次运行会联网下载 Node 到 `<工程根>/midscene/node_runtime/` 并按需 `npm install`（约 1–2 分钟）。
+
+缓存根目录是 `<工程根>/midscene/`（`node_runtime.py` 的 `CACHE_DIR`）：工程根 = 从 cwd 向上找到的第一个含 `pyproject.toml` 的目录，找不到则用 cwd。该目录已在 `.gitignore` 以 `/midscene/` 忽略（**必须带前导斜杠**，否则会连 `src/midscene/` 一起忽略）。
 
 打包：`build` / `twine` 在 `[project.optional-dependencies].dev` 里，**声明不等于安装**；uv 创建的 venv 默认不带 pip，用 `uv pip install -e ".[dev]"` 装。产物为 `dist/midscene-<version>-py3-none-any.whl` + `.tar.gz`，wheel 不含 Node/npm。完整流程见 `RELEASE_GUIDE.md`。
 
@@ -60,7 +62,7 @@ python tools/upload_pypi.py --dry-run                   # 只检查并列出 dis
 
 必填（缺失即抛 `MidsceneConfigError`）：`MIDSCENE_MODEL_BASE_URL`、`MIDSCENE_MODEL_API_KEY`、`MIDSCENE_MODEL_NAME`。`MIDSCENE_MODEL_FAMILY` 默认 `openai`；`MIDSCENE_AI_ACTION_CONTEXT` 可选。
 
-其他：`MIDSCENE_NODE_VERSION`（默认 `22.12.0`）、`MIDSCENE_DEVICE_ID` / `ANDROID_DEVICE_ID`、`MIDSCENE_WEB_URL`、`PUPPETEER_SKIP_DOWNLOAD`（CI 设为 `true`）、`MIDSCENE_RUN_DIR`（默认 `<cwd>/midscene_run`，决定日志与报告落位）、`MIDSCENE_BROWSERS_DIR`（默认 `~/.midscene/browsers`，Web 浏览器安装目录）。
+其他：`MIDSCENE_NODE_VERSION`（默认 `22.12.0`）、`MIDSCENE_DEVICE_ID` / `ANDROID_DEVICE_ID`、`MIDSCENE_WEB_URL`、`PUPPETEER_SKIP_DOWNLOAD`（CI 设为 `true`）、`MIDSCENE_RUN_DIR`（默认 `<cwd>/midscene_run`，决定日志与报告落位）、`MIDSCENE_BROWSERS_DIR`（默认 `<工程根>/midscene/browsers`，Web 浏览器安装目录）。
 
 `.env` 用 `find_dotenv(usecwd=True)` 向上查找，`override=False`（真实环境变量优先）。仓库只提交 `.env.example` 模板；`.env` 与 `.env.*` 已被 `.gitignore` 忽略，**绝不要提交 `.env` 或任何密钥**。新增配置项时同步在 `.env.example` 补一行空值。
 
@@ -84,7 +86,7 @@ python tools/upload_pypi.py --dry-run                   # 只检查并列出 dis
 
 - 标记：`device`（需 ADB 设备 + AI Key）、`web`（需浏览器 + AI Key），定义在 `pyproject.toml` 的 `markers`。需要设备或浏览器的新测试必须打标记。
 - CI 只跑 `-m "not device and not web"`，用占位模型配置（`ci-dummy-*`）+ `PUPPETEER_SKIP_DOWNLOAD=true`。
-- 本地跑 web 测试不需要手动装浏览器：建会话时会自动探测并安装到 `~/.midscene/browsers/`（见约定 12）。
+- 本地跑 web 测试不需要手动装浏览器：建会话时会自动探测并安装到 `<工程根>/midscene/browsers/`（见约定 12）。
 - 测试隔离用 `reset_service(SPEC.name)`；`tests/conftest.py` 的 session fixture 会预热 Node 运行时。
 
 ## 已知缺口

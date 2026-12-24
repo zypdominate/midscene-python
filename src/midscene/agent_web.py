@@ -12,7 +12,7 @@ from .drivers import PuppeteerDriver, WebDriver
 from .exceptions import MidsceneError
 from .node_runtime import ServiceSpec
 
-#: Web 平台的 Node 服务定义（缓存在 ~/.midscene/web/node_service/）
+#: Web 平台的 Node 服务定义（缓存在 <工程根>/midscene/web/node_service/）
 WEB_SERVICE_SPEC = ServiceSpec(
     name="web",
     source_dir=Path(__file__).parent / "node_services" / "web",
@@ -25,7 +25,7 @@ class MidsceneWebAgent(BaseAgent):
 
     继承自 :class:`midscene.BaseAgent`，复用全部跨平台 ``ai_*`` 方法，
     并扩展网页导航专有操作。默认使用 Puppeteer 驱动；所需浏览器在首次使用时
-    自动下载到 ``~/.midscene/browsers/``（可用 ``MIDSCENE_BROWSERS_DIR`` 指定目录）。
+    自动下载到 ``<工程根>/midscene/browsers/``（可用 ``MIDSCENE_BROWSERS_DIR`` 指定目录）。
     """
 
     SERVICE_SPEC = WEB_SERVICE_SPEC

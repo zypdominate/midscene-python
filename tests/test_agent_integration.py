@@ -3,7 +3,7 @@
 
 测试分三个层次，从内向外逐层覆盖：
 
-  Level 1 - 缓存与版本管理（操作真实 ~/.midscene/android/node_service 目录）
+  Level 1 - 缓存与版本管理（操作真实 <工程根>/midscene/android/node_service 目录）
     通过备份/还原缓存元数据，验证 _node_runtime.is_cache_stale / _invalidate_cache 等行为。
 
   Level 2 - Node 服务 + Agent 初始化（需要内置 Node 二进制，无需 Android 设备）
@@ -163,7 +163,7 @@ class TestAgentOptionPacking:
 
 class TestVersionCache:
     """
-    在真实 ~/.midscene/android/node_service 目录上验证缓存失效逻辑。
+    在真实 <工程根>/midscene/android/node_service 目录上验证缓存失效逻辑。
     每个测试通过 node_cache_snapshot fixture 在结束后还原缓存状态。
     """
 

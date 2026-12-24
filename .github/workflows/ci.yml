@@ -61,7 +61,7 @@ jobs:
       - name: Cache Node runtime & service
         uses: actions/cache@v4
         with:
-          path: ~/.midscene
+          path: midscene
           key: midscene-${{ runner.os }}-node22-${{ hashFiles('src/midscene/node_services/**/package.json') }}
           restore-keys: |
             midscene-${{ runner.os }}-node22-

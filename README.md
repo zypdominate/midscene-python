@@ -44,7 +44,7 @@ Python 测试代码
     │  JSON-RPC 2.0（本地回环，无网络开销）
     ▼
 midscene（共享底层）
-├── Node 运行时（首次使用自动下载到 ~/.midscene/node_runtime/，android/web 共享）
+├── Node 运行时（首次使用自动下载到 <工程根>/midscene/node_runtime/，android/web 共享）
 ├── NodeService（按平台 ServiceSpec 多实例：android / web 各一个 Node 进程）
 └── BaseAgent（跨平台 ai_action / ai_tap / ai_query / ai_assert …）
         │
@@ -79,8 +79,8 @@ pip install midscene[pytest]
 | Python | 3.13 及以上 |
 | ADB | 已安装并在 PATH 中（`adb devices` 能看到目标设备） |
 | AI API | 支持 OpenAI 兼容接口的视觉模型（如 qwen-vl-max、GPT-4o） |
-| Node.js | **无需预装**；首次使用自动下载到 `~/.midscene/node_runtime/`（wheel 不内置 Node） |
-| 浏览器（仅 Web） | **无需预装**；首次使用按驱动自动下载到 `~/.midscene/browsers/`，可用 `MIDSCENE_BROWSERS_DIR` 指定其他目录 |
+| Node.js | **无需预装**；首次使用自动下载到 `<工程根>/midscene/node_runtime/`（wheel 不内置 Node） |
+| 浏览器（仅 Web） | **无需预装**；首次使用按驱动自动下载到 `<工程根>/midscene/browsers/`，可用 `MIDSCENE_BROWSERS_DIR` 指定其他目录 |
 
 ---
 
@@ -100,8 +100,10 @@ MIDSCENE_MODEL_FAMILY=doubao-seed
 
 > 真实环境变量优先于 `.env`（`override=False`）；CI 用 workflow `env` / secrets 注入，不读 `.env`。
 
-> **首次使用**：还会自动下载 Node.js / npm 到 `~/.midscene/node_runtime/`（需访问 nodejs.org；与系统是否已安装 Node 无关）。
-> Web 平台另会按驱动自动下载浏览器到 `~/.midscene/browsers/`（Puppeteer 的 Chrome / Playwright 的 Chromium，含 headless shell）。
+> **首次使用**：还会自动下载 Node.js / npm 到 `<工程根>/midscene/node_runtime/`（需访问 nodejs.org；与系统是否已安装 Node 无关）。
+> Web 平台另会按驱动自动下载浏览器到 `<工程根>/midscene/browsers/`（Puppeteer 的 Chrome / Playwright 的 Chromium，含 headless shell）。
+>
+> `<工程根>` = 从当前目录向上找到的第一个含 `pyproject.toml` 的目录，找不到则用当前目录。缓存整体约 580MB，全部落在工程内的 `midscene/`（已被 `.gitignore` 忽略），删掉即重新下载。
 
 ### 2. 编写测试
 
@@ -182,7 +184,7 @@ agent = MidsceneWebAgent(
 
 网页专有方法：`goto` / `back` / `forward` / `reload` / `current_url` / `current_title`、多标签（`new_tab` / `list_tabs` / `switch_tab` / `close_tab`）、`set_viewport`、`wait_for_selector` / `wait_for_navigation`、`run_script`、Cookie（`set_cookies` / `get_cookies` / `clear_cookies`）、`set_input_files`、`get_screenshot(full_page=...)`、`ai_hover` / `ai_right_click`，以及全部跨平台 `ai_*` 方法。
 
-`PuppeteerDriver` / `PlaywrightDriver` 均可用 `dialog_action="accept"|"dismiss"` 配置原生对话框处理（默认 accept）。`PlaywrightDriver` 额外支持 `browser_type="chromium"|"firefox"|"webkit"`（默认 `chromium`），所需浏览器在首次使用时自动下载到 `~/.midscene/browsers/`。
+`PuppeteerDriver` / `PlaywrightDriver` 均可用 `dialog_action="accept"|"dismiss"` 配置原生对话框处理（默认 accept）。`PlaywrightDriver` 额外支持 `browser_type="chromium"|"firefox"|"webkit"`（默认 `chromium`），所需浏览器在首次使用时自动下载到 `<工程根>/midscene/browsers/`。
 
 ---
 
@@ -249,7 +251,7 @@ midscene_run/
 └── report/                  # 每次会话一份 HTML 报告
 ```
 
-Node 子进程的工作目录是缓存目录 `~/.midscene/<platform>/node_service/`，因此库在启动服务时会默认注入 `MIDSCENE_RUN_DIR=<当前目录>/midscene_run`，把日志和报告留在项目里。想换位置就设置该环境变量（绝对路径），例如：
+Node 子进程的工作目录是缓存目录 `<工程根>/midscene/<platform>/node_service/`，因此库在启动服务时会默认注入 `MIDSCENE_RUN_DIR=<当前目录>/midscene_run`，把日志和报告留在项目里。想换位置就设置该环境变量（绝对路径），例如：
 
 ```bash
 MIDSCENE_RUN_DIR=D:/ci_output/midscene_run pytest -m device
@@ -325,7 +327,7 @@ agent = MidsceneAndroidAgent("emulator-5556", config)
 | `MIDSCENE_MODEL_API_KEY` | ✅ | API Key |
 | `MIDSCENE_MODEL_NAME` | ✅ | 模型名称 |
 | `MIDSCENE_MODEL_FAMILY` | ❌ | 模型家族 |
-| `MIDSCENE_BROWSERS_DIR` | ❌ | Web 浏览器安装目录，默认 `~/.midscene/browsers` |
+| `MIDSCENE_BROWSERS_DIR` | ❌ | Web 浏览器安装目录，默认 `<工程根>/midscene/browsers` |
 
 ### 缓存配置（Cache）
 
@@ -548,7 +550,7 @@ cd midscene_python
 # 以可编辑方式安装（含 pytest 与开发工具）
 pip install -e ".[dev]"
 
-# 首次运行测试会自动下载 Node 到 ~/.midscene/node_runtime/
+# 首次运行测试会自动下载 Node 到 <工程根>/midscene/node_runtime/
 ```
 
 仅使用库：`pip install midscene`。需要内置 pytest fixture：`pip install midscene[pytest]`。
@@ -607,15 +609,15 @@ src/midscene/
     └── web/                 # package.json(@midscene/web + puppeteer + playwright) + service.js
 
 # 运行时缓存（不在 pip 包内，android/web 共享 Node 运行时）：
-# ~/.midscene/node_runtime/          ← Node + npm
-# ~/.midscene/android/node_service/  ← npm install @midscene/android
-# ~/.midscene/web/node_service/      ← npm install @midscene/web + puppeteer
-# ~/.midscene/browsers/              ← Web 浏览器（puppeteer/ + playwright/），可用 MIDSCENE_BROWSERS_DIR 改位置
+# <工程根>/midscene/node_runtime/          ← Node + npm
+# <工程根>/midscene/android/node_service/  ← npm install @midscene/android
+# <工程根>/midscene/web/node_service/      ← npm install @midscene/web + puppeteer
+# <工程根>/midscene/browsers/              ← Web 浏览器（puppeteer/ + playwright/），可用 MIDSCENE_BROWSERS_DIR 改位置
 
 tests/                     # Android + Web 测试集中在根目录
 tools/
 ├── build_wheel.py         # 构建 py3-none-any wheel + sdist
-├── fetch_node_binaries.py # 预下载 Node 运行时到 ~/.midscene/node_runtime/
+├── fetch_node_binaries.py # 预下载 Node 运行时到 <工程根>/midscene/node_runtime/
 └── upload_pypi.py         # 检查 dist/ 并上传 PyPI
 ```
 

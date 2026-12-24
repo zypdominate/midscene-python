@@ -2,7 +2,7 @@
 测试层级 1：Node 服务启动 + RPC ping
 - 不需要 Android 设备
 - 不需要 AI Key（ping 不调用 AI）
-- 首次运行需联网：自动下载 Node/npm 到 ~/.midscene/node_runtime/
+- 首次运行需联网：自动下载 Node/npm 到 <工程根>/midscene/node_runtime/
 
 运行：
   pytest tests/test_node_service.py -v -s
@@ -45,7 +45,7 @@ class TestNodeBinary:
         print(f"  Size        : {path.stat().st_size // 1024 // 1024} MB")
 
     def test_node_bin_is_cached_not_system(self):
-        """Node 路径必须在 ~/.midscene/node_runtime/bin 下。"""
+        """Node 路径必须在 <工程根>/midscene/node_runtime/bin 下。"""
         import shutil
 
         cached = node_runtime.get_node_bin()

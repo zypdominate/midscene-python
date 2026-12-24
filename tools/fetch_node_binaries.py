@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-开发者工具：预下载 Node.js 二进制 + npm 到 ~/.midscene/node_runtime/（与运行时缓存一致）。
+开发者工具：预下载 Node.js 二进制 + npm 到 <工程根>/midscene/node_runtime/（与运行时缓存一致）。
 
 pip 安装用户通常无需手动运行；pytest 也会在 session 开始时自动 ensure。
 

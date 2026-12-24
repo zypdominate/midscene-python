@@ -4,7 +4,7 @@
  * 两端的日志、会话表、参数清洗、进度解绑、JSON-RPC over HTTP 服务端完全一致，统一收敛在这里；
  * 平台各自的差异（handlers、进度订阅方式、启动后的额外日志）由 createRuntime 的参数注入。
  *
- * 同步：node_runtime 会把本文件复制到各平台缓存目录（~/.midscene/<platform>/node_service/），
+ * 同步：node_runtime 会把本文件复制到各平台缓存目录（<工程根>/midscene/<platform>/node_service/），
  * 与 service.js 一样按内容同步，不触发 npm install。
  */
 'use strict';
