@@ -61,7 +61,7 @@ python tools/upload_pypi.py --dry-run                   # 只检查并列出 dis
 
 其他：`MIDSCENE_NODE_VERSION`（默认 `22.12.0`）、`MIDSCENE_DEVICE_ID` / `ANDROID_DEVICE_ID`、`MIDSCENE_WEB_URL`、`PUPPETEER_SKIP_DOWNLOAD`（CI 设为 `true`）、`MIDSCENE_RUN_DIR`（默认 `<cwd>/midscene_run`，决定日志与报告落位）、`MIDSCENE_BROWSERS_DIR`（默认 `~/.midscene/browsers`，Web 浏览器安装目录）。
 
-`.env` 用 `find_dotenv(usecwd=True)` 向上查找，`override=False`。**绝不要提交 `.env` 或任何密钥。**
+`.env` 用 `find_dotenv(usecwd=True)` 向上查找，`override=False`（真实环境变量优先）。仓库只提交 `.env.example` 模板；`.env` 与 `.env.*` 已被 `.gitignore` 忽略，**绝不要提交 `.env` 或任何密钥**。新增配置项时同步在 `.env.example` 补一行空值。
 
 ## 必须遵守的约定
 

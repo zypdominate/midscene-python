@@ -88,7 +88,7 @@ pip install midscene[pytest]
 
 ### 1. 配置 AI 模型
 
-推荐使用 `.env` 文件（存放项目根目录，自动加载，无需 `export`；请勿将含密钥的 `.env` 提交到版本库）：
+推荐使用 `.env` 文件（放在项目根目录，自动加载）。仓库只提交模板 `.env.example`。
 
 ```ini
 # .env
@@ -97,6 +97,8 @@ MIDSCENE_MODEL_API_KEY=ark-your-api-key
 MIDSCENE_MODEL_NAME=doubao-seed-1-6-vision-250815
 MIDSCENE_MODEL_FAMILY=doubao-seed
 ```
+
+> 真实环境变量优先于 `.env`（`override=False`）；CI 用 workflow `env` / secrets 注入，不读 `.env`。
 
 > **首次使用**：还会自动下载 Node.js / npm 到 `~/.midscene/node_runtime/`（需访问 nodejs.org；与系统是否已安装 Node 无关）。
 > Web 平台另会按驱动自动下载浏览器到 `~/.midscene/browsers/`（Puppeteer 的 Chrome / Playwright 的 Chromium，含 headless shell）。
