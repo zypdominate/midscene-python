@@ -22,7 +22,7 @@ from __future__ import annotations
 import base64
 import logging
 import os
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -56,6 +56,18 @@ def bind_agent(item: Any, agent: Any, artifact_dir: str) -> None:
     item.__dict__[ATTR_ARTIFACT_DIR] = artifact_dir
 
 
+def collect_artifact(rep: Any, title: str, action: Callable[[], str | None], *, fail_title: str | None = None) -> None:
+    """执行一项产物采集：成功则把返回的说明写入 sections，失败只记 debug（可选追加失败说明）。"""
+    try:
+        detail = action()
+        if detail:
+            rep.sections.append((title, detail))
+    except Exception as exc:
+        logger.debug("midscene: %s 失败: %s", title, exc)
+        if fail_title:
+            rep.sections.append((fail_title, str(exc)))
+
+
 def capture_on_failure(item: Any, rep: Any) -> None:
     """call 阶段失败时，自动抓取截图并把截图/报告路径写入 TestReport.sections。"""
     if getattr(rep, "when", None) != "call" or not getattr(rep, "failed", False):
@@ -66,64 +78,34 @@ def capture_on_failure(item: Any, rep: Any) -> None:
     artifact_dir = Path(item.__dict__.get(ATTR_ARTIFACT_DIR, DEFAULT_ARTIFACT_DIR))
     artifact_dir.mkdir(parents=True, exist_ok=True)
     safe = safe_filename(item.nodeid)
-    try_capture_screenshot(agent, artifact_dir, safe, rep)
-    try_attach_report_path(agent, rep)
-    try_attach_report_html(agent, artifact_dir, safe, rep)
 
-
-def try_capture_screenshot(
-        agent: Any,
-        artifact_dir: Path,
-        safe_name: str,
-        rep: Any,
-) -> None:
-    """抓取截图、保存为 PNG，并将路径写入 TestReport.sections。"""
-    try:
+    def save_screenshot() -> str | None:
         raw = agent.get_screenshot()
         if not raw:
-            return
+            return None
+        png_bytes = base64.b64decode(raw[len(SCREENSHOT_DATA_URI_PREFIX):] if raw.startswith(SCREENSHOT_DATA_URI_PREFIX) else raw)
+        path = artifact_dir / f"{safe}.png"
+        path.write_bytes(png_bytes)
+        logger.info("midscene: 截图已保存 → %s", path.resolve())
+        return f"已保存至：{path.resolve()}"
 
-        if raw.startswith(SCREENSHOT_DATA_URI_PREFIX):
-            png_bytes = base64.b64decode(raw[len(SCREENSHOT_DATA_URI_PREFIX):])
-        else:
-            png_bytes = base64.b64decode(raw)
+    def report_path() -> str | None:
+        path = agent.get_report_file()
+        return f"已保存至：{Path(path).resolve()}" if path else None
 
-        screenshot_path = artifact_dir / f"{safe_name}.png"
-        screenshot_path.write_bytes(png_bytes)
-        rep.sections.append(("midscene | 失败截图", f"已保存至：{screenshot_path.resolve()}"))
-        logger.info("midscene: 截图已保存 → %s", screenshot_path.resolve())
-    except Exception as exc:
-        logger.debug("midscene: 截图失败: %s", exc)
-        rep.sections.append(("midscene | 截图失败", str(exc)))
-
-
-def try_attach_report_path(agent: Any, rep: Any) -> None:
-    """将 Midscene HTML 报告路径写入 TestReport.sections。"""
-    try:
-        report_path = agent.get_report_file()
-        if report_path:
-            rep.sections.append(("midscene | 执行报告", f"已保存至：{Path(report_path).resolve()}"))
-    except Exception as exc:
-        logger.debug("midscene: 获取报告路径失败: %s", exc)
-
-
-def try_attach_report_html(
-        agent: Any,
-        artifact_dir: Path,
-        safe_name: str,
-        rep: Any,
-) -> None:
-    """把报告 HTML 另存到产物目录：CI 归档时原报告路径可能已被清理。"""
-    try:
+    def save_report_html() -> str | None:
+        # CI 归档时原报告路径可能已被清理，所以另存一份到产物目录。
         html = agent.get_report_html()
         if not html:
-            return
-        report_path = artifact_dir / f"{safe_name}.html"
-        report_path.write_text(html, encoding="utf-8")
-        rep.sections.append(("midscene | 报告 HTML", f"已保存至：{report_path.resolve()}"))
-        logger.info("midscene: 报告 HTML 已保存 → %s", report_path.resolve())
-    except Exception as exc:
-        logger.debug("midscene: 报告 HTML 保存失败: %s", exc)
+            return None
+        path = artifact_dir / f"{safe}.html"
+        path.write_text(html, encoding="utf-8")
+        logger.info("midscene: 报告 HTML 已保存 → %s", path.resolve())
+        return f"已保存至：{path.resolve()}"
+
+    collect_artifact(rep, "midscene | 失败截图", save_screenshot, fail_title="midscene | 截图失败")
+    collect_artifact(rep, "midscene | 执行报告", report_path)
+    collect_artifact(rep, "midscene | 报告 HTML", save_report_html)
 
 
 # ── CLI 选项 ──────────────────────────────────────────────────────────────────
@@ -205,7 +187,7 @@ def midscene_android_agent(
     device_id: str | None = request.config.getoption("--midscene-device", default=None) or os.environ.get("MIDSCENE_DEVICE_ID") or os.environ.get("ANDROID_DEVICE_ID")
     artifact_dir: str = request.config.getoption("--midscene-artifact-dir", default=DEFAULT_ARTIFACT_DIR)
 
-    config = MidsceneConfig.from_env()
+    config = MidsceneConfig()
     agent = MidsceneAndroidAgent(device_id, config)
 
     bind_agent(request.node, agent, artifact_dir)
@@ -247,7 +229,7 @@ def midscene_web_agent(
     headed: bool = request.config.getoption("--midscene-headed", default=False)
     artifact_dir: str = request.config.getoption("--midscene-artifact-dir", default=DEFAULT_ARTIFACT_DIR)
 
-    config = MidsceneConfig.from_env()
+    config = MidsceneConfig()
     driver = PuppeteerDriver(headless=not headed)
     agent = MidsceneWebAgent(url=url, driver=driver, config=config)
 

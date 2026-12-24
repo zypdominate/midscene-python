@@ -159,7 +159,7 @@ def browser_agent(
 def ai_web_agent() -> Generator[MidsceneWebAgent]:
     """需要真实模型的 AI 操作用；缺少 MIDSCENE_MODEL_* 时自动跳过。"""
     try:
-        config = MidsceneConfig.from_env()
+        config = MidsceneConfig()
     except Exception as exc:  # noqa: BLE001 - 环境缺失即跳过
         pytest.skip(f"该用例需要 MIDSCENE_MODEL_* 环境变量: {exc}")
     agent = MidsceneWebAgent(config=config)

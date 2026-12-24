@@ -21,23 +21,19 @@ from .node_service import get_service
 
 logger = logging.getLogger("midscene.agent")
 
-# Instant action 可选参数：Python snake_case → RPC camelCase
+# Instant action 可选参数：Python snake_case → RPC camelCase。
+# 未列出的键原样透传（见 pack_aliases），所以这里只需写需要改名的项。
 INSTANT_OPTION_ALIASES: dict[str, str] = {
     "deep_locate": "deepLocate",
     # instant action 没有 deepThink，只有 deepLocate；保留同名是为了让调用方在
     # ai_* 与 ai_action 之间用同一套关键字（语义差别见 ai_action 的 deep_think）。
     "deep_think": "deepLocate",
-    "xpath": "xpath",
-    "cacheable": "cacheable",
-    "context": "context",
 }
 
 # aiAct 可选参数：Python snake_case → RPC camelCase
 AI_ACT_OPTION_ALIASES: dict[str, str] = {
-    "cacheable": "cacheable",
     "deep_think": "deepThink",
     "deep_locate": "deepLocate",
-    "context": "context",
     "file_chooser_accept": "fileChooserAccept",
     "file_chooser_allowed_dir": "fileChooserAllowedDir",
 }
@@ -45,6 +41,8 @@ AI_ACT_OPTION_ALIASES: dict[str, str] = {
 
 def pack_aliases(aliases: dict[str, str], options: dict[str, Any]) -> dict[str, Any]:
     """按别名表把 snake_case 选项改写为 RPC camelCase，并丢弃值为 None 的项。
+
+    未在别名表中的键原样透传（已改名的键请补进别名表）。
 
     None 必须丢弃：JSON ``null`` 在 Node 侧会被 zod 的 ``.optional()`` 拒绝。
     """
@@ -74,7 +72,7 @@ class BaseAgent:
             )
         self._closed = False
         self._session_id: str | None = None
-        self._config = config or MidsceneConfig.from_env()
+        self._config = config or MidsceneConfig()
         self._service = get_service(self.SERVICE_SPEC, self._config)
         self._service.ensure_started()
 

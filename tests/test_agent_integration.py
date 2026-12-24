@@ -136,7 +136,7 @@ def node_service():
     模块测试结束后自动关闭子进程。
     """
     _reset_singleton()
-    config = MidsceneConfig.from_env()
+    config = MidsceneConfig()
     mgr = get_node_service(config)
     mgr.ensure_started()
     yield mgr
@@ -245,14 +245,14 @@ class TestNodeServiceLifecycle:
 
     def test_port_before_start_raises_node_service_error(self):
         """访问 .port 必须在 ensure_started() 之前抛出 MidsceneNodeServiceError。"""
-        config = MidsceneConfig.from_env()
+        config = MidsceneConfig()
         mgr = get_node_service(config)
         with pytest.raises(MidsceneNodeServiceError, match="not started"):
             _ = mgr.port
 
     def test_ensure_started_assigns_valid_port(self):
         """ensure_started() 成功后，port 应是一个合法端口号。"""
-        config = MidsceneConfig.from_env()
+        config = MidsceneConfig()
         mgr = get_node_service(config)
         mgr.ensure_started()
 
@@ -262,14 +262,14 @@ class TestNodeServiceLifecycle:
 
     def test_singleton_returns_same_instance(self):
         """同一 Python 进程内多次构造应返回同一实例。"""
-        config = MidsceneConfig.from_env()
+        config = MidsceneConfig()
         mgr1 = get_node_service(config)
         mgr2 = get_node_service(config)
         assert mgr1 is mgr2, "Android Node service must be a per-spec singleton"
 
     def test_ensure_started_idempotent(self):
         """多次调用 ensure_started() 不应启动多个进程，端口保持不变。"""
-        config = MidsceneConfig.from_env()
+        config = MidsceneConfig()
         mgr = get_node_service(config)
         mgr.ensure_started()
         port_first = mgr.port
@@ -281,7 +281,7 @@ class TestNodeServiceLifecycle:
 
     def test_ensure_started_thread_safe(self):
         """并发调用 ensure_started() 不应导致多进程或竞态条件。"""
-        config = MidsceneConfig.from_env()
+        config = MidsceneConfig()
         mgr = get_node_service(config)
         errors: list[Exception] = []
 
@@ -302,7 +302,7 @@ class TestNodeServiceLifecycle:
 
     def test_service_process_is_running_after_start(self):
         """ensure_started() 后，内部 Popen 进程应处于运行状态。"""
-        config = MidsceneConfig.from_env()
+        config = MidsceneConfig()
         mgr = get_node_service(config)
         mgr.ensure_started()
 
@@ -311,7 +311,7 @@ class TestNodeServiceLifecycle:
 
     def test_shutdown_clears_port_and_instance(self):
         """reset_service() 后，_port 应清零，且再次获取应得到新实例。"""
-        config = MidsceneConfig.from_env()
+        config = MidsceneConfig()
         mgr = get_node_service(config)
         mgr.ensure_started()
 
@@ -534,7 +534,7 @@ def real_agent():
     """
     _reset_singleton()
 
-    ai_config = MidsceneConfig.from_env()
+    ai_config = MidsceneConfig()
     device_id = _require_connected_device_id(ai_config)
     agent = MidsceneAndroidAgent(device_id)
     print(f"\n  Using Android device: {agent._device_id}")
@@ -567,7 +567,7 @@ class TestAIActionsOnRealDevice:
 
     def test_ping_via_agent_rpc(self, real_agent):
         """通过 agent._rpc 调用 ping，验证 RPC 通道正常。"""
-        result = real_agent._rpc("ping")
+        result = real_agent.rpc("ping")
         assert result["pong"] is True
         print(f"\n  Ping via agent._rpc OK, Node pid={result.get('pid')}")
 
@@ -630,7 +630,7 @@ class TestAIActionsOnRealDevice:
         完整的会话生命周期：创建 → 使用 → 销毁。
         这个测试独立创建自己的 session，验证完整的 init/destroy 流程。
         """
-        ai_config = MidsceneConfig.from_env()
+        ai_config = MidsceneConfig()
         device_id = _require_connected_device_id(ai_config)
         agent = MidsceneAndroidAgent(device_id)
         session_id = agent._session_id
@@ -638,7 +638,7 @@ class TestAIActionsOnRealDevice:
         assert session_id is not None
         assert agent.is_closed() is False
 
-        agent._rpc("ping")
+        agent.rpc("ping")
 
         agent.destroy()
 

@@ -45,21 +45,21 @@ AGENT_OPTION_ALIASES: dict[str, str] = {
 }
 
 
-def pack_device_options(**options: Any) -> dict[str, Any]:
-    return pack_aliases(DEVICE_OPTION_ALIASES, options)
-
-
 def ensure_android_service(config: MidsceneConfig | None = None) -> NodeService:
-    cfg = config or MidsceneConfig.from_env()
+    cfg = config or MidsceneConfig()
     service = get_service(ANDROID_SERVICE_SPEC, cfg)
     service.ensure_started()
     return service
 
 
-def get_connected_devices(
-        config: MidsceneConfig | None = None,
-        **device_options: Any,
-) -> list[dict[str, Any]]:
+def _list_devices(method: str, config: MidsceneConfig | None, device_options: dict[str, Any]) -> list[dict[str, Any]]:
+    """调用设备列举类 RPC，返回其中的 ``devices`` 数组。"""
+    service = ensure_android_service(config)
+    result = service.rpc(method, timeout=60, **pack_aliases(DEVICE_OPTION_ALIASES, device_options))
+    return list(result.get("devices") or [])
+
+
+def get_connected_devices(config: MidsceneConfig | None = None, **device_options: Any) -> list[dict[str, Any]]:
     """列举可驱动的 adb 设备。
 
     Args:
@@ -70,27 +70,12 @@ def get_connected_devices(
     Returns:
         ``[{udid, state, port?}, ...]``
     """
-    service = ensure_android_service(config)
-    result = service.rpc(
-        "getConnectedDevices",
-        timeout=60,
-        **pack_device_options(**device_options),
-    )
-    return list(result.get("devices") or [])
+    return _list_devices("getConnectedDevices", config, device_options)
 
 
-def get_connected_devices_with_details(
-        config: MidsceneConfig | None = None,
-        **device_options: Any,
-) -> list[dict[str, Any]]:
+def get_connected_devices_with_details(config: MidsceneConfig | None = None, **device_options: Any) -> list[dict[str, Any]]:
     """列举设备，并尽量附带 brand / model / resolution / density。"""
-    service = ensure_android_service(config)
-    result = service.rpc(
-        "getConnectedDevicesWithDetails",
-        timeout=60,
-        **pack_device_options(**device_options),
-    )
-    return list(result.get("devices") or [])
+    return _list_devices("getConnectedDevicesWithDetails", config, device_options)
 
 
 class UIObserver:
@@ -212,7 +197,7 @@ class MidsceneAndroidAgent(BaseAgent):
                 # 未知字段优先放进 deviceOptions，保持向后兼容的宽松透传
                 device_opts[key] = value
 
-        packed_device = pack_device_options(**device_opts)
+        packed_device = pack_aliases(DEVICE_OPTION_ALIASES, device_opts)
         packed_agent = pack_aliases(AGENT_OPTION_ALIASES, agent_opts)
         if app_name_mapping and "appNameMapping" not in packed_agent:
             packed_agent["appNameMapping"] = app_name_mapping

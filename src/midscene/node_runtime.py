@@ -65,44 +65,33 @@ SERVICE_SOURCE_FILES = ("package.json", "service.js")
 #: android / web 两个服务共用的源码：位于 ``node_services/`` 根目录，同步到各平台缓存目录
 SHARED_SERVICE_SOURCE = "common.js"
 
-#: Node 官方压缩包内 node / npm 的路径模板（{version} 由实际版本号替换）
+#: Node 官方压缩包模板：``slug`` 平台段、``ext`` 压缩格式、``node`` / ``npm`` 包内相对路径。
+#: 其余字段（url / archive / bin_in_archive / npm_prefix）由 :func:`platform_paths` 按版本派生。
 PLATFORMS: dict[str, dict[str, str]] = {
-    "linux-x64": {
-        "archive": "node-v{version}-linux-x64.tar.gz",
-        "bin_in_archive": "node-v{version}-linux-x64/bin/node",
-        "npm_prefix": "node-v{version}-linux-x64/lib/node_modules/npm/",
-        "output": "node-linux-x64",
-        "url": "https://nodejs.org/dist/v{version}/node-v{version}-linux-x64.tar.gz",
-    },
-    "linux-arm64": {
-        "archive": "node-v{version}-linux-arm64.tar.gz",
-        "bin_in_archive": "node-v{version}-linux-arm64/bin/node",
-        "npm_prefix": "node-v{version}-linux-arm64/lib/node_modules/npm/",
-        "output": "node-linux-arm64",
-        "url": "https://nodejs.org/dist/v{version}/node-v{version}-linux-arm64.tar.gz",
-    },
-    "darwin-x64": {
-        "archive": "node-v{version}-darwin-x64.tar.gz",
-        "bin_in_archive": "node-v{version}-darwin-x64/bin/node",
-        "npm_prefix": "node-v{version}-darwin-x64/lib/node_modules/npm/",
-        "output": "node-darwin-x64",
-        "url": "https://nodejs.org/dist/v{version}/node-v{version}-darwin-x64.tar.gz",
-    },
-    "darwin-arm64": {
-        "archive": "node-v{version}-darwin-arm64.tar.gz",
-        "bin_in_archive": "node-v{version}-darwin-arm64/bin/node",
-        "npm_prefix": "node-v{version}-darwin-arm64/lib/node_modules/npm/",
-        "output": "node-darwin-arm64",
-        "url": "https://nodejs.org/dist/v{version}/node-v{version}-darwin-arm64.tar.gz",
-    },
-    "win32-x64": {
-        "archive": "node-v{version}-win-x64.zip",
-        "bin_in_archive": "node-v{version}-win-x64/node.exe",
-        "npm_prefix": "node-v{version}-win-x64/node_modules/npm/",
-        "output": "node-win32-x64.exe",
-        "url": "https://nodejs.org/dist/v{version}/node-v{version}-win-x64.zip",
-    },
+    "linux-x64": {"slug": "linux-x64", "ext": "tar.gz", "node": "bin/node", "npm": "lib/node_modules/npm/",
+                  "output": "node-linux-x64"},
+    "linux-arm64": {"slug": "linux-arm64", "ext": "tar.gz", "node": "bin/node", "npm": "lib/node_modules/npm/",
+                    "output": "node-linux-arm64"},
+    "darwin-x64": {"slug": "darwin-x64", "ext": "tar.gz", "node": "bin/node", "npm": "lib/node_modules/npm/",
+                   "output": "node-darwin-x64"},
+    "darwin-arm64": {"slug": "darwin-arm64", "ext": "tar.gz", "node": "bin/node", "npm": "lib/node_modules/npm/",
+                     "output": "node-darwin-arm64"},
+    "win32-x64": {"slug": "win-x64", "ext": "zip", "node": "node.exe", "npm": "node_modules/npm/",
+                  "output": "node-win32-x64.exe"},
 }
+
+
+def platform_paths(platform_key: str, version: str) -> dict[str, str]:
+    """返回该平台指定版本的 ``{url, archive, bin_in_archive, npm_prefix}``。"""
+    entry = PLATFORMS[platform_key]
+    root = f"node-v{version}-{entry['slug']}"
+    archive = f"{root}.{entry['ext']}"
+    return {
+        "url": f"https://nodejs.org/dist/v{version}/{archive}",
+        "archive": archive,
+        "bin_in_archive": f"{root}/{entry['node']}",
+        "npm_prefix": f"{root}/{entry['npm']}",
+    }
 
 
 @dataclass(frozen=True)
@@ -168,17 +157,11 @@ def get_cached_npm_cli() -> Path:
     return npm_cli_path(NODE_RUNTIME_NPM)
 
 
-def is_node_runtime_ready(
-        bin_dir: Path = NODE_RUNTIME_BIN,
-        npm_dir: Path = NODE_RUNTIME_NPM,
-        *,
-        version: str | None = None,
-        platform_key: str | None = None,
-) -> bool:
+def is_node_runtime_ready(*, version: str | None = None, platform_key: str | None = None) -> bool:
     version = version or get_node_version()
     platform_key = platform_key or detect_current_platform()
-    node_bin = node_binary_path(bin_dir, platform_key)
-    npm_cli = npm_cli_path(npm_dir)
+    node_bin = node_binary_path(NODE_RUNTIME_BIN, platform_key)
+    npm_cli = npm_cli_path(NODE_RUNTIME_NPM)
     if not node_bin.is_file() or not npm_cli.is_file():
         return False
     if not NODE_VERSION_FILE.is_file():
@@ -295,12 +278,10 @@ def install_node_runtime(
         extract_npm: bool = True,
 ) -> Path:
     """下载并解压 Node + npm 到指定目录，返回 node 可执行文件路径。"""
-    config = PLATFORMS[platform_key]
-    url = config["url"].format(version=version)
-    archive_name = config["archive"].format(version=version)
-    bin_in_archive = config["bin_in_archive"].format(version=version)
-    npm_prefix = config["npm_prefix"].format(version=version)
-    output = bin_dir / config["output"]
+    paths = platform_paths(platform_key, version)
+    url, archive_name = paths["url"], paths["archive"]
+    bin_in_archive, npm_prefix = paths["bin_in_archive"], paths["npm_prefix"]
+    output = bin_dir / PLATFORMS[platform_key]["output"]
 
     bin_dir.mkdir(parents=True, exist_ok=True)
 
@@ -549,12 +530,11 @@ def invalidate_cache(spec: ServiceSpec) -> None:
     """
     清除缓存中的 Node 服务文件（保留 node_modules 以加速重装）。
 
-    删除：service.js、package.json、done flag、version file、package.json hash。
+    删除：SERVICE_SOURCE_FILES 列出的源码、done flag、version file、package.json hash。
     保留：node_modules/（npm install 速度快很多）。
     """
     for name in (
-            "service.js",
-            "package.json",
+            *SERVICE_SOURCE_FILES,
             spec.npm_done_flag.name,
             spec.version_file.name,
             spec.package_json_hash_file.name,
@@ -609,22 +589,21 @@ def ensure_node_service(spec: ServiceSpec, node_bin: Path) -> None:
     """
     确保某平台的 Node 服务依赖已安装到缓存目录，并与当前包版本一致。
 
-    - 每次运行先检查 bundled package.json / service.js 是否最新并同步
-    - 首次运行：执行完整的 npm install
-    - pip upgrade 或 package.json 变更后：重新 npm install
-    - 无变化：跳过 install
+    - 缓存过期：invalidate 后重新同步源码并执行 npm install
+    - 无变化：仅按需同步源码，跳过 install
     """
     ensure_node_shim(node_bin)
+    stale = is_cache_stale(spec)
+    if stale:
+        invalidate_cache(spec)
     sync_node_service_sources_if_needed(spec)
 
-    if not is_cache_stale(spec):
+    if not stale:
         logger.debug("Node service cache is up-to-date (v%s), skipping install. cache=%s", get_current_version(),
                      spec.cache_dir)
         return
 
     current_version = get_current_version()
-    invalidate_cache(spec)
-    sync_node_service_sources(spec)
 
     print_banner(
         f"Setting up {spec.label or spec.name} Node service",
