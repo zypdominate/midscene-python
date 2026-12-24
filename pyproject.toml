@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "midscene"
-version = "0.2.2"
+version = "0.2.3"
 description = "AI-powered Android & web UI automation via Midscene.js, bridged into Python"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -57,6 +57,7 @@ include = ["midscene*"]
 [tool.setuptools.package-data]
 midscene = [
     "py.typed",
+    "node_services/common.js",
     "node_services/android/package.json",
     "node_services/android/service.js",
     "node_services/web/package.json",

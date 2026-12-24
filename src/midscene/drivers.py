@@ -9,7 +9,7 @@ Cookie、文件上传、截图、视口等能力上的差异见各驱动类的 d
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 
 
 class WebDriver(Protocol):
@@ -28,7 +28,46 @@ def omit_none(params: dict[str, Any]) -> dict[str, Any]:
 
 
 @dataclass
-class PuppeteerDriver:
+class BaseDriver:
+    """Puppeteer / Playwright 共有的启动参数，字段含义见各子类 docstring。"""
+
+    headless: bool = True
+    viewport: dict[str, int] | None = None
+    cdp_endpoint: str | None = None
+    slow_mo: int | None = None
+    executable_path: str | None = None
+    args: list[str] | None = None
+    user_agent: str | None = None
+    locale: str | None = None
+    force_same_tab_navigation: bool | None = None
+    enable_touch_events_in_action_space: bool | None = None
+    wait_for_network_idle_timeout: int | None = None
+    dialog_action: str | None = None
+
+    # 传给 Node 服务的驱动名，子类覆盖
+    driver_name: ClassVar[str]
+
+    def _common_params(self) -> dict[str, Any]:
+        """两个驱动完全一致的 ``createSession`` 参数。"""
+        return {
+            "driver": self.driver_name,
+            "headless": self.headless,
+            "viewport": self.viewport,
+            "cdpEndpoint": self.cdp_endpoint,
+            "slowMo": self.slow_mo,
+            "executablePath": self.executable_path,
+            "args": self.args,
+            "userAgent": self.user_agent,
+            "locale": self.locale,
+            "forceSameTabNavigation": self.force_same_tab_navigation,
+            "enableTouchEventsInActionSpace": self.enable_touch_events_in_action_space,
+            "waitForNetworkIdleTimeout": self.wait_for_network_idle_timeout,
+            "dialogAction": self.dialog_action,
+        }
+
+
+@dataclass
+class PuppeteerDriver(BaseDriver):
     """Puppeteer 驱动（默认）。
 
     Args:
@@ -48,41 +87,14 @@ class PuppeteerDriver:
             ``"accept"``（默认）或 ``"dismiss"``。
     """
 
-    headless: bool = True
-    viewport: dict[str, int] | None = None
-    cdp_endpoint: str | None = None
-    slow_mo: int | None = None
-    executable_path: str | None = None
-    args: list[str] | None = None
-    user_agent: str | None = None
-    locale: str | None = None
-    force_same_tab_navigation: bool | None = None
-    enable_touch_events_in_action_space: bool | None = None
-    wait_for_network_idle_timeout: int | None = None
-    dialog_action: str | None = None
-
-    driver_name = "puppeteer"
+    driver_name: ClassVar[str] = "puppeteer"
 
     def to_create_params(self) -> dict[str, Any]:
-        return omit_none({
-            "driver": self.driver_name,
-            "headless": self.headless,
-            "viewport": self.viewport,
-            "cdpEndpoint": self.cdp_endpoint,
-            "slowMo": self.slow_mo,
-            "executablePath": self.executable_path,
-            "args": self.args,
-            "userAgent": self.user_agent,
-            "locale": self.locale,
-            "forceSameTabNavigation": self.force_same_tab_navigation,
-            "enableTouchEventsInActionSpace": self.enable_touch_events_in_action_space,
-            "waitForNetworkIdleTimeout": self.wait_for_network_idle_timeout,
-            "dialogAction": self.dialog_action,
-        })
+        return omit_none(self._common_params())
 
 
 @dataclass
-class PlaywrightDriver:
+class PlaywrightDriver(BaseDriver):
     """Playwright 驱动，功能对齐 :class:`PuppeteerDriver`。
 
     Args:
@@ -105,36 +117,8 @@ class PlaywrightDriver:
             首次使用时自动下载到 ``~/.midscene/browsers/``（可用 ``MIDSCENE_BROWSERS_DIR`` 改位置）。
     """
 
-    headless: bool = True
-    viewport: dict[str, int] | None = None
-    cdp_endpoint: str | None = None
-    slow_mo: int | None = None
-    executable_path: str | None = None
-    args: list[str] | None = None
-    user_agent: str | None = None
-    locale: str | None = None
-    force_same_tab_navigation: bool | None = None
-    enable_touch_events_in_action_space: bool | None = None
-    wait_for_network_idle_timeout: int | None = None
-    dialog_action: str | None = None
+    driver_name: ClassVar[str] = "playwright"
     browser_type: str = "chromium"
 
-    driver_name = "playwright"
-
     def to_create_params(self) -> dict[str, Any]:
-        return omit_none({
-            "driver": self.driver_name,
-            "headless": self.headless,
-            "viewport": self.viewport,
-            "cdpEndpoint": self.cdp_endpoint,
-            "slowMo": self.slow_mo,
-            "executablePath": self.executable_path,
-            "args": self.args,
-            "userAgent": self.user_agent,
-            "locale": self.locale,
-            "forceSameTabNavigation": self.force_same_tab_navigation,
-            "enableTouchEventsInActionSpace": self.enable_touch_events_in_action_space,
-            "waitForNetworkIdleTimeout": self.wait_for_network_idle_timeout,
-            "dialogAction": self.dialog_action,
-            "browserType": self.browser_type,
-        })
+        return omit_none({**self._common_params(), "browserType": self.browser_type})

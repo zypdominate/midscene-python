@@ -17,100 +17,12 @@
 
 'use strict';
 
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
+const {createRuntime, readServiceVersion, PROGRESS_BUFFER_LIMIT} = require('./common');
 
-const sessions = new Map();
-let sessionCounter = 0;
+const runtime = createRuntime({logFileName: 'midscene_web_service.log'});
+const {sessions, log, nextSessionId, getSession, cleanOptions, extractInstantOptions, extractAiActOptions, detachProgress, start} = runtime;
 
-let SERVICE_VERSION = 'unknown';
-try {
-    SERVICE_VERSION = require('./package.json').version || 'unknown';
-} catch (_) {
-    // package.json 缺失时回退到 'unknown'
-}
-
-// ====================== Logging ======================
-// 与 SDK 的运行目录对齐：SDK 把自身日志写在 <runDir>/log/，服务日志放同一目录。
-const RUN_DIR = process.env.MIDSCENE_RUN_DIR
-    ? path.resolve(process.cwd(), process.env.MIDSCENE_RUN_DIR)
-    : process.cwd();
-const LOG_DIR = path.join(RUN_DIR, "log");
-const LOG_FILE = path.join(LOG_DIR, "midscene_web_service.log");
-const LOG_MAX_BYTES = 5 * 1024 * 1024; // 单个日志文件上限 5MB，超过则轮转一份
-
-try {
-    fs.mkdirSync(LOG_DIR, {recursive: true});
-} catch (_) {
-    // 目录创建失败时不阻断启动，首次 log() 会暴露写入错误
-}
-
-function rotateLogIfNeeded() {
-    try {
-        if (fs.statSync(LOG_FILE).size > LOG_MAX_BYTES) {
-            fs.renameSync(LOG_FILE, `${LOG_FILE}.1`);
-        }
-    } catch (_) {
-        // 文件不存在或 stat 失败，忽略
-    }
-}
-
-function log(message) {
-    const timestamp = new Date().toLocaleTimeString("en-US", {hour12: false});
-    const line = `[${timestamp}] ${message}\n`;
-    rotateLogIfNeeded();
-    fs.appendFileSync(LOG_FILE, line, "utf-8");
-    console.log(line.trim());
-}
-
-function nextSessionId() {
-    sessionCounter += 1;
-    return `session_${Date.now()}_${sessionCounter}`;
-}
-
-function getSession(sessionId) {
-    const session = sessions.get(sessionId);
-    if (!session) {
-        throw new Error(`Session not found: ${sessionId}`);
-    }
-    return session;
-}
-
-/**
- * 过滤对象中的 null 和 undefined 值，防止传给 Agent 时触发参数校验错误
- */
-function cleanOptions(options) {
-    const cleaned = {};
-    for (const key in options) {
-        if (options[key] !== null && options[key] !== undefined) {
-            cleaned[key] = options[key];
-        }
-    }
-    return cleaned;
-}
-
-/** 从 RPC params 提取 Midscene instant action 可选参数 */
-function extractInstantOptions(params) {
-    return cleanOptions({
-        deepLocate: params.deepLocate,
-        xpath: params.xpath,
-        cacheable: params.cacheable,
-        context: params.context,
-    });
-}
-
-/** aiAct 可选参数白名单（与 Python BaseAgent.pack_ai_act_options 对齐） */
-function extractAiActOptions(params) {
-    return cleanOptions({
-        cacheable: params.cacheable,
-        deepThink: params.deepThink,
-        deepLocate: params.deepLocate,
-        context: params.context,
-        fileChooserAccept: params.fileChooserAccept,
-        fileChooserAllowedDir: params.fileChooserAllowedDir,
-    });
-}
+const SERVICE_VERSION = readServiceVersion();
 
 /** 按会话保存的配置重建 Agent（newTab / switchTab 共用；两端 Agent 构造参数形状一致） */
 function buildAgentOptions(session) {
@@ -146,9 +58,6 @@ function createAgentForSession(page, session) {
         : createPuppeteerAgent(page, session);
 }
 
-/** 进度事件缓冲上限，超出后丢弃最旧的事件 */
-const PROGRESS_BUFFER_LIMIT = 500;
-
 /**
  * 订阅 agent 的进度总线，把事件缓存在 session 上，供 Python 在 aiAct 结束后取回。
  *
@@ -181,15 +90,6 @@ function attachProgress(session) {
             session.progress.shift();
         }
     });
-}
-
-function detachProgress(session) {
-    try {
-        session.progressDisposer?.();
-    } catch (e) {
-        log(`Error detaching progress listener: ${e.message}`);
-    }
-    session.progressDisposer = undefined;
 }
 
 /** 重建 Agent 并重新订阅进度（切换标签后 agent 会换新，进度订阅必须跟着换） */
@@ -941,81 +841,4 @@ const handlers = {
     },
 };
 
-const server = http.createServer(async (req, res) => {
-    if (req.method !== 'POST' || req.url !== '/rpc') {
-        res.writeHead(404, {'Content-Type': 'application/json'});
-        res.end(JSON.stringify({error: 'Not found'}));
-        return;
-    }
-
-    let body = '';
-    try {
-        body = await new Promise((resolve, reject) => {
-            let chunks = '';
-            req.on('data', (chunk) => {
-                chunks += chunk;
-            });
-            req.on('end', () => resolve(chunks));
-            req.on('error', reject);
-        });
-    } catch (_) {
-        res.writeHead(400, {'Content-Type': 'application/json'});
-        res.end(JSON.stringify({error: 'Failed to read request body'}));
-        return;
-    }
-
-    let rpcRequest;
-    try {
-        rpcRequest = JSON.parse(body);
-    } catch (_) {
-        res.writeHead(400, {'Content-Type': 'application/json'});
-        res.end(JSON.stringify({error: 'Invalid JSON'}));
-        return;
-    }
-
-    const {jsonrpc, id, method, params = {}} = rpcRequest;
-    const handler = handlers[method];
-
-    let rpcResponse;
-    if (!handler) {
-        rpcResponse = {
-            jsonrpc,
-            id,
-            error: {code: -32601, message: `Method not found: ${method}`},
-        };
-    } else {
-        try {
-            rpcResponse = {jsonrpc, id, result: await handler(params)};
-        } catch (error) {
-            rpcResponse = {
-                jsonrpc,
-                id,
-                error: {code: -1, message: error.message, stack: error.stack},
-            };
-        }
-    }
-
-    res.writeHead(200, {'Content-Type': 'application/json'});
-    res.end(JSON.stringify(rpcResponse));
-});
-
-const PORT = parseInt(process.env.PORT || '0', 10);
-
-server.listen(PORT, '127.0.0.1', () => {
-    const addr = server.address();
-    const message = `MIDSCENE_SERVICE_READY:${addr.port}`;
-    log(`Service started on port ${addr.port} (PID: ${process.pid})`);
-    process.stdout.write(`${message}\n`);
-});
-
-async function gracefulShutdown() {
-    const tasks = Array.from(sessions.keys()).map((sessionId) =>
-        handlers.destroySession({sessionId}).catch(() => {
-        }),
-    );
-    await Promise.allSettled(tasks);
-    server.close(() => process.exit(0));
-}
-
-process.on('SIGTERM', gracefulShutdown);
-process.on('SIGINT', gracefulShutdown);
+start(handlers);

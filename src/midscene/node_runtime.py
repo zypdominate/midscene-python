@@ -5,8 +5,8 @@ Node 运行时与平台 Node 服务的安装 / 缓存管理。
 
 1. 首次使用时从 nodejs.org 下载 Node 二进制与 npm，缓存到 ``~/.midscene/node_runtime/``
    （android / web 共享这一份）。
-2. 把包内 ``node_services/<platform>/`` 的 ``package.json`` + ``service.js`` 同步到
-   ``~/.midscene/<platform>/node_service/``。
+2. 把包内 ``node_services/`` 的源码（各平台 ``package.json`` + ``service.js``，以及两端共用的
+   ``common.js``）同步到 ``~/.midscene/<platform>/node_service/``。
 3. 缓存过期时在该目录执行 ``npm install``。
 4. Web 平台按需把浏览器安装到 ``~/.midscene/browsers/``（见 :func:`ensure_browser_installed`）。
 
@@ -61,6 +61,9 @@ BROWSERS_DIR_ENV = "MIDSCENE_BROWSERS_DIR"
 
 #: 随 wheel 分发的 Node 服务源码（package.json 变更需重新 npm install）
 SERVICE_SOURCE_FILES = ("package.json", "service.js")
+
+#: android / web 两个服务共用的源码：位于 ``node_services/`` 根目录，同步到各平台缓存目录
+SHARED_SERVICE_SOURCE = "common.js"
 
 #: Node 官方压缩包内 node / npm 的路径模板（{version} 由实际版本号替换）
 PLATFORMS: dict[str, dict[str, str]] = {
@@ -468,16 +471,19 @@ def bundled_package_json_hash(spec: ServiceSpec) -> str:
     return sha256_file(spec.source_dir / "package.json")
 
 
+def service_source_pairs(spec: ServiceSpec) -> list[tuple[Path, Path]]:
+    """返回 ``(包内源文件, 缓存目标文件)`` 列表：平台自有文件 + 两端共用的 common.js。"""
+    pairs = [(spec.source_dir / name, spec.cache_dir / name) for name in SERVICE_SOURCE_FILES]
+    pairs.append((spec.source_dir.parent / SHARED_SERVICE_SOURCE, spec.cache_dir / SHARED_SERVICE_SOURCE))
+    return pairs
+
+
 def is_bundled_source_newer_than_cache(spec: ServiceSpec) -> bool:
-    """检查 node_services/<platform> 中的 package.json / service.js 是否与缓存不一致。"""
-    for name in SERVICE_SOURCE_FILES:
-        src = spec.source_dir / name
-        dst = spec.cache_dir / name
+    """检查包内 Node 服务源码（平台文件 + 共用 common.js）是否与缓存不一致。"""
+    for src, dst in service_source_pairs(spec):
         if not src.is_file():
             raise MidsceneSetupError(f"Missing Node service source: {src}\nReinstall midscene from PyPI.")
-        if not dst.is_file():
-            return True
-        if src.read_bytes() != dst.read_bytes():
+        if not dst.is_file() or src.read_bytes() != dst.read_bytes():
             return True
     return False
 
@@ -514,11 +520,9 @@ def is_cache_stale(spec: ServiceSpec) -> bool:
 
 
 def sync_node_service_sources(spec: ServiceSpec) -> None:
-    """将 node_services/<platform> 源码同步到缓存目录（不触发 npm install）。"""
+    """将包内 Node 服务源码同步到缓存目录（不触发 npm install）。"""
     spec.cache_dir.mkdir(parents=True, exist_ok=True)
-    for name in SERVICE_SOURCE_FILES:
-        src = spec.source_dir / name
-        dst = spec.cache_dir / name
+    for src, dst in service_source_pairs(spec):
         try:
             shutil.copy2(src, dst)
         except PermissionError:

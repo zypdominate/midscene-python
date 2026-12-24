@@ -108,19 +108,18 @@ class NodeService:
         env = node_runtime.make_node_env(node_bin, extra=extra)
 
         logger.debug("Spawning Node service: %s %s", node_bin.name, service_js)
-        self._proc = subprocess.Popen([str(node_bin), str(service_js)], cwd=str(cache_dir), env=env,
-                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                                      errors="replace", bufsize=1)
+        proc = subprocess.Popen([str(node_bin), str(service_js)], cwd=str(cache_dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", bufsize=1)
+        self._proc = proc
 
         # stderr 先消费：就绪信号只从 stdout 读，两者不冲突；但若等就绪之后才开始
         # 消费 stderr，启动期 stderr 输出量大时管道会被写满，Node 会卡住直到超时。
-        threading.Thread(target=self._drain_stderr, daemon=True).start()
+        threading.Thread(target=self._drain, args=(proc.stderr, "node stderr", self._stderr_tail), daemon=True).start()
         self._port = self._wait_ready()
         # service.js 的 console.log 会持续写 stdout；必须 drain，否则管道写满会阻塞 Node。
-        threading.Thread(target=self._drain_stdout, daemon=True).start()
+        threading.Thread(target=self._drain, args=(proc.stdout, "node"), daemon=True).start()
 
         logger.info("Midscene Node service (%s) ready  port=%d  pid=%d  node=%s",
-                    self._spec.name, self._port, self._proc.pid, node_bin.name)
+                    self._spec.name, self._port, proc.pid, node_bin.name)
 
     def _wait_ready(self, timeout: float = START_TIMEOUT) -> int:
         """读取 stdout 直到看到就绪信号行 ``MIDSCENE_SERVICE_READY:{port}``。"""
@@ -143,29 +142,18 @@ class NodeService:
 
         raise MidsceneNodeServiceError(f"Midscene Node service did not become ready within {timeout}s")
 
-    def _drain_stdout(self) -> None:
-        """持续消费 stdout，防止管道满阻塞子进程。"""
-        proc = self._proc
-        if not proc or not proc.stdout:
+    def _drain(self, stream: Any, label: str, tail: deque[str] | None = None) -> None:
+        """持续消费子进程管道，防止管道写满阻塞 Node；可选保留尾部若干行供启动失败诊断。"""
+        if stream is None:
             return
         try:
-            for line in proc.stdout:
-                logger.debug("[node] %s", line.rstrip())
+            for line in stream:
+                text = line.rstrip()
+                if tail is not None:
+                    tail.append(text)
+                logger.debug("[%s] %s", label, text)
         except (ValueError, OSError):
             # 进程关闭后管道被关闭，迭代可能抛错，忽略即可。
-            pass
-
-    def _drain_stderr(self) -> None:
-        """持续消费 stderr（并保留尾部若干行供启动失败时诊断）。"""
-        proc = self._proc
-        if not proc or not proc.stderr:
-            return
-        try:
-            for line in proc.stderr:
-                text = line.rstrip()
-                self._stderr_tail.append(text)
-                logger.debug("[node stderr] %s", text)
-        except (ValueError, OSError):
             pass
 
     # ── RPC ───────────────────────────────────────────────────────────────────

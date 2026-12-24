@@ -31,6 +31,7 @@ src/midscene/
 ├── node_service.py      NodeService（子进程 + JSON-RPC）+ get_service/reset_service
 ├── pytest_plugin.py     pytest11 插件：fixture、CLI 选项、失败自动截图
 └── node_services/
+    ├── common.js           两端共用：日志、会话表、参数清洗、JSON-RPC 服务端
     ├── android/{package.json,service.js}
     └── web/{package.json,service.js}
 
@@ -69,7 +70,7 @@ python tools/upload_pypi.py --dry-run                   # 只检查并列出 dis
 2. **`None` 不能过 RPC 边界**（Node 侧 zod 的 `.optional()` 拒绝 JSON `null`）。三层过滤都要保留：Python `pack_aliases`、`NodeService._post`、JS `cleanOptions`。
 3. **参数改名只有一套实现**：snake_case → camelCase 统一走 `base_agent.pack_aliases()`。新增可选项把键加进对应别名表（`INSTANT_OPTION_ALIASES` / `AI_ACT_OPTION_ALIASES` / `DEVICE_OPTION_ALIASES` / `AGENT_OPTION_ALIASES`），不要另写打包函数。
 4. **新增 RPC 方法三处同步**：Python Agent 方法 → `service.js` 的 `handlers` → 需要时的 JS 白名单（`extractInstantOptions` / `extractAiActOptions` / `DEVICE_OPTION_KEYS` / `AGENT_OPTION_KEYS`）。JS 白名单与 Python 别名表保持对齐。
-5. **改 `service.js` 只按内容同步到缓存目录；改 `package.json` 会触发 `npm install`，且 CI 缓存 key 依赖它。** 升级依赖版本时同步确认 Python 侧参数名仍与新 SDK 一致。
+5. **改 `service.js` / `common.js` 只按内容同步到缓存目录；改 `package.json` 会触发 `npm install`，且 CI 缓存 key 依赖它。** 升级依赖版本时同步确认 Python 侧参数名仍与新 SDK 一致。
 6. **不要为封装而封装。** 跨模块使用的名字不加 `_` 前缀（仅实例私有属性保留）；模块保持扁平；同一算法只保留一份实现。
 7. **Node 服务是进程级单例**，模型配置在启动时注入。`get_service()` 遇到不同 `MidsceneConfig` 会抛错，换配置先 `reset_service(name)`，不要静默忽略冲突。
 8. **子进程管道必须 drain**：stderr 在等就绪之前开始消费，stdout 在握手（`MIDSCENE_SERVICE_READY:{port}`）后持续消费。
