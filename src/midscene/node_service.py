@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import atexit
 import logging
-import os
 import subprocess
 import threading
 import time
@@ -28,6 +27,7 @@ from . import node_runtime
 from .config import MidsceneConfig
 from .exceptions import MidsceneConfigError, MidsceneNodeServiceError, MidsceneRPCError
 from .node_runtime import ServiceSpec
+from .reports import write_report_index
 
 logger = logging.getLogger("midscene.node_service")
 
@@ -81,6 +81,11 @@ class NodeService:
                 self._proc.kill()
         self._proc = None
         self._port = None
+        # 会话报告在 destroySession / 进程退出时落盘，这里刷新一次索引页。
+        try:
+            write_report_index()
+        except OSError as exc:
+            logger.debug("Failed to write report index: %s", exc)
 
     def _start(self) -> None:
         node_bin = node_runtime.get_node_bin()
@@ -99,9 +104,9 @@ class NodeService:
             **node_runtime.browser_cache_env("playwright"),
         }
         # SDK 的运行目录（log/ + report/）默认相对 Node 进程 cwd，即 node_service 缓存目录。
-        # 未显式设置时改为 <工程根>/midscene/run/，与缓存同处一个根目录。
-        if not os.environ.get("MIDSCENE_RUN_DIR"):
-            extra["MIDSCENE_RUN_DIR"] = str(node_runtime.CACHE_DIR / "run")
+        # 统一走 node_runtime.run_dir()：未设置 MIDSCENE_RUN_DIR 时落在 <工程根>/midscene/run/，
+        # 报告索引与用量统计读的是同一个目录。
+        extra["MIDSCENE_RUN_DIR"] = str(node_runtime.run_dir())
 
         env = node_runtime.make_node_env(node_bin, extra=extra)
 

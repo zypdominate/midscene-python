@@ -23,27 +23,14 @@ from midscene import node_runtime  # noqa: E402
 
 
 def fetch_npm_only(platform_key: str, version: str) -> None:
-    node_bin = node_runtime.node_binary_path(
-        node_runtime.NODE_RUNTIME_BIN, platform_key
-    )
+    bin_dir, npm_dir = node_runtime.NODE_RUNTIME_BIN, node_runtime.NODE_RUNTIME_NPM
+    node_bin = node_runtime.node_binary_path(bin_dir, platform_key)
     if not node_bin.exists():
         print(f"  Node binary missing, downloading with npm: {node_bin.name}")
-    node_runtime.install_node_runtime(
-        node_runtime.NODE_RUNTIME_BIN,
-        node_runtime.NODE_RUNTIME_NPM,
-        platform_key,
-        version,
-        extract_npm=True,
-    )
+    node_runtime.install_node_runtime(bin_dir, npm_dir, platform_key, version, extract_npm=True)
 
 
-def fetch_node_binary(
-    platform_key: str,
-    version: str,
-    *,
-    extract_npm: bool,
-    force_npm: bool,
-) -> None:
+def fetch_node_binary(platform_key: str, version: str, *, extract_npm: bool, force_npm: bool) -> None:
     bin_dir = node_runtime.NODE_RUNTIME_BIN
     npm_dir = node_runtime.NODE_RUNTIME_NPM
     node_bin = node_runtime.node_binary_path(bin_dir, platform_key)
@@ -56,44 +43,21 @@ def fetch_node_binary(
     if force_npm and npm_dir.exists():
         print("  Replacing cached npm (--force-npm)")
 
-    node_runtime.install_node_runtime(
-        bin_dir,
-        npm_dir,
-        platform_key,
-        version,
-        extract_npm=extract_npm or force_npm or not npm_cli.exists(),
-    )
+    node_runtime.install_node_runtime(bin_dir, npm_dir, platform_key, version,
+                                      extract_npm=extract_npm or force_npm or not npm_cli.exists())
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--node-version",
-        default=node_runtime.DEFAULT_NODE_VERSION,
-    )
-    parser.add_argument(
-        "--platform",
-        choices=list(node_runtime.PLATFORMS.keys()),
-        default=None,
-        help="Download target platform (default: current platform only)",
-    )
-    parser.add_argument(
-        "--force-npm",
-        action="store_true",
-        help="Re-extract npm from Node official bundle even if already present",
-    )
-    parser.add_argument(
-        "--npm-only",
-        action="store_true",
-        help="Only (re)extract npm, skip Node binary download",
-    )
+    parser.add_argument("--node-version", default=node_runtime.DEFAULT_NODE_VERSION)
+    parser.add_argument("--platform", choices=list(node_runtime.PLATFORMS), default=None,
+                        help="Download target platform (default: current platform only)")
+    parser.add_argument("--force-npm", action="store_true",
+                        help="Re-extract npm from Node official bundle even if already present")
+    parser.add_argument("--npm-only", action="store_true", help="Only (re)extract npm, skip Node binary download")
     args = parser.parse_args()
 
-    platforms = (
-        [args.platform]
-        if args.platform
-        else [node_runtime.detect_current_platform()]
-    )
+    platforms = [args.platform] if args.platform else [node_runtime.detect_current_platform()]
     npm_platform = args.platform or node_runtime.detect_current_platform()
 
     print(f"Node.js version : {args.node_version}")
@@ -107,24 +71,18 @@ def main() -> None:
         for platform_key in platforms:
             print(f"[{platform_key}]")
             try:
-                fetch_node_binary(
-                    platform_key,
-                    args.node_version,
-                    extract_npm=(platform_key == npm_platform),
-                    force_npm=args.force_npm and platform_key == npm_platform,
-                )
+                fetch_node_binary(platform_key, args.node_version,
+                                  extract_npm=(platform_key == npm_platform),
+                                  force_npm=args.force_npm and platform_key == npm_platform)
             except Exception as e:
                 print(f"  ✗ Failed: {e}", file=sys.stderr)
                 sys.exit(1)
-            print()
 
         if args.force_npm and npm_platform not in platforms:
             print(f"[npm via {npm_platform}]")
             fetch_npm_only(npm_platform, args.node_version)
 
-    node_file = node_runtime.node_binary_path(
-        node_runtime.NODE_RUNTIME_BIN, npm_platform
-    )
+    node_file = node_runtime.node_binary_path(node_runtime.NODE_RUNTIME_BIN, npm_platform)
     if node_file.exists():
         print("[verify]")
         node_runtime.verify_npm(node_file, node_runtime.NODE_RUNTIME_NPM)

@@ -70,6 +70,18 @@ BROWSER_INSTALL_TIMEOUT = 900  # 秒
 #: 覆盖浏览器安装根目录的环境变量（默认 ``<工程根>/midscene/browsers``）
 BROWSERS_DIR_ENV = "MIDSCENE_BROWSERS_DIR"
 
+#: 覆盖运行产物根目录的环境变量（默认 ``<工程根>/midscene/run``，决定 log/ 与 report/ 落位）
+RUN_DIR_ENV = "MIDSCENE_RUN_DIR"
+
+
+def run_dir() -> Path:
+    """运行产物根目录：``MIDSCENE_RUN_DIR`` 或 ``<工程根>/midscene/run``。
+
+    Node 服务（注入环境变量）、报告索引与用量统计共用这一份解析，避免各写各的。
+    """
+    override = os.environ.get(RUN_DIR_ENV)
+    return Path(override) if override else CACHE_DIR / "run"
+
 #: 随 wheel 分发的 Node 服务源码（package.json 变更需重新 npm install）
 SERVICE_SOURCE_FILES = ("package.json", "service.js")
 

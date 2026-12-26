@@ -42,7 +42,7 @@ import requests
 
 from midscene import MidsceneConfig, MidsceneWebAgent, PlaywrightDriver, PuppeteerDriver
 from midscene.agent_web import WEB_SERVICE_SPEC
-from midscene.exceptions import MidsceneError, MidsceneRPCError
+from midscene.exceptions import MidsceneError
 from midscene.node_service import NodeService, get_service, reset_service
 
 web_mark = pytest.mark.web
@@ -157,16 +157,22 @@ def browser_agent(
 
 @pytest.fixture
 def ai_web_agent() -> Generator[MidsceneWebAgent]:
-    """需要真实模型的 AI 操作用；缺少 MIDSCENE_MODEL_* 时自动跳过。"""
+    """需要真实模型的 AI 操作用；缺少 MIDSCENE_MODEL_* 时自动跳过。
+
+    真实模型配置与 Level 2 的占位配置不能共用同一个 Node 进程（模型环境变量在启动时
+    注入，:func:`get_service` 遇到不同 config 会 fail-loud），所以这里前后都重置服务。
+    """
     try:
         config = MidsceneConfig()
     except Exception as exc:  # noqa: BLE001 - 环境缺失即跳过
         pytest.skip(f"该用例需要 MIDSCENE_MODEL_* 环境变量: {exc}")
+    _reset_service()
     agent = MidsceneWebAgent(config=config)
     try:
         yield agent
     finally:
         agent.destroy()
+        _reset_service()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -200,9 +206,10 @@ class TestWebNavigation:
 
     def test_wait_for_selector(self, browser_agent: MidsceneWebAgent):
         browser_agent.goto(EXAMPLE_COM)
-        browser_agent.wait_for_selector("h1", visible=True)
-        heading = browser_agent.run_script("document.querySelector('h1').textContent")
-        assert "Example" in heading
+        # example.com 已改版：正文不再有 <h1>，改为静态 <p> + 脚本插入的多语言 <p>
+        browser_agent.wait_for_selector("p", visible=True)
+        first_paragraph = browser_agent.run_script("document.querySelector('p').textContent")
+        assert first_paragraph.strip()
 
     def test_wait_for_navigation(self, browser_agent: MidsceneWebAgent):
         browser_agent.goto(EXAMPLE_COM)
@@ -339,7 +346,9 @@ class TestPlaywrightDriverOptions:
             agent.destroy()
 
     def test_unknown_browser_type_raises(self, fixture_dummy_config: MidsceneConfig):
-        with pytest.raises(MidsceneRPCError, match="Unknown Playwright browserType"):
+        # 浏览器探测（ensure_browser）先于建会话执行，未知引擎在探测阶段就报错，
+        # 不会走到 Node 服务的 RPC，所以这里断言基类 MidsceneError 而非 MidsceneRPCError。
+        with pytest.raises(MidsceneError, match="Unknown Playwright browserType"):
             MidsceneWebAgent(
                 driver=PlaywrightDriver(browser_type="not-a-real-engine"),
                 config=fixture_dummy_config,
@@ -473,7 +482,7 @@ class TestWebAiActions:
 
     def test_goto_and_assert(self, ai_web_agent: MidsceneWebAgent):
         ai_web_agent.goto(EXAMPLE_COM)
-        ai_web_agent.ai_assert("页面包含 Example Domain 字样")
+        ai_web_agent.ai_assert("页面是示例域名的说明页，正文提到该域名用于文档示例")
 
     def test_ai_right_click_on_context_menu_page(self, ai_web_agent: MidsceneWebAgent):
         # the-internet.herokuapp.com/context_menu
